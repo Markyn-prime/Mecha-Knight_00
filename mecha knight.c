@@ -1,13 +1,26 @@
 #include <stdio.h>                                      // Biblioteca de entrada e saída.
 #include <stdbool.h>                                    // Biblioteca de valores booleanos.
 #include <math.h>                                       // Biblioteca de cálculos matemáticos.
+#include <string.h>                                     // Biblioteca de textos.
 #include <allegro5/allegro.h>                           // Biblioteca principal do Allegro.
 #include <allegro5/allegro_image.h>                     // Biblioteca de imagens.
 #include <allegro5/allegro_primitives.h>                // Biblioteca de formas geométricas.
 #include <allegro5/allegro_font.h>                      // Disponibiliza fontes e textos.
 
+//Definindo a janela e menu no começo do jogo
+
 #define LARGURA_TELA 960                            // Define a largura da janela.
 #define ALTURA_TELA 600                                // Define a altura da janela.
+
+#define MENU_BTN_X1 0.35f                               // Borda esquerda da área do start (com folga).
+#define MENU_BTN_X2 0.63f                               // Borda direita da área do start (com folga).
+#define MENU_BTN_Y1 0.50f                               // Borda superior da área do start (com folga).
+#define MENU_BTN_Y2 0.78f                               // Borda inferior da área do start (com folga).
+#define MENU_DEBUG 0                                    // 0 = esconde o retângulo e o log. Use 1 se quiser conferir a área.
+
+//-------------------------------------------------------------------
+
+// Constantes da tela de circuitos
 
 #define MAPA_X 239                                      // Define a posição horizontal do mapa.
 #define MAPA_Y 89                                       // Define a posição vertical do mapa.
@@ -26,6 +39,10 @@
 #define SUBTRATOR 0                                     // Identifica o circuito subtrator.
 #define MULTIPLICADOR 1                                 // Identifica o circuito multiplicador.
 #define DIVISOR 2                                       // Identifica o circuito divisor.
+
+//-------------------------------------------------------------------
+
+// Estruturas e variáveis globais da tela de circuitos
 
 typedef struct {                                        // Cria a estrutura de uma posição correta.
     int tipo;                                           // Guarda o tipo de porta esperado.
@@ -62,10 +79,14 @@ char mensagemPopup[80];                                 // Guarda o texto da men
 
 double tempoPopup = 0;                                  // Guarda o momento em que a mensagem deve desaparecer.
 
+#define VIDAS_INICIAIS 3                                // Quantidade de corações no começo do jogo.
+int vidasMax = VIDAS_INICIAIS;                          // Quantidade máxima de corações (aumenta ao completar circuitos).
+int vidasJogador = VIDAS_INICIAIS;                      // Corações atuais do robô.
+bool circuitoRecompensado[3] = { false, false, false }; // Registra os circuitos que já deram o coração.
 
-// ======================================================
-// BUSCA DE IMAGENS EM VARIAS PASTAS
-// ======================================================
+//-------------------------------------------------------------------
+
+// Busca de imagens em várias pastas
 
 ALLEGRO_BITMAP* carregarImagem(const char* nome) {      // Procura a imagem nas pastas usadas pelo Visual Studio.
     const char* pastas[] = { "", "../", "x64/Debug/", "../x64/Debug/", "../../x64/Debug/", "x64/Release/", "../x64/Release/" }; // Define as pastas de busca.
@@ -79,10 +100,9 @@ ALLEGRO_BITMAP* carregarImagem(const char* nome) {      // Procura a imagem nas 
     return NULL;                                        // Informa a falha.
 }                                                       // Finaliza a busca.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// CARREGAMENTO DAS IMAGENS
-// ======================================================
+// Carregamento das imagens da tela de circuitos
 
 bool carregarImagens() {                                // Carrega todas as imagens necessárias.
 
@@ -116,10 +136,9 @@ bool carregarImagens() {                                // Carrega todas as imag
     return true;                                        // Confirma que todas as imagens foram carregadas.
 }                                                       // Finaliza a função de carregamento.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// SISTEMA DE PERGAMINHOS
-// ======================================================
+// Sistema de pergaminhos
 
 #define PERG_LARG 10                                    // Largura original do sprite do pergaminho.
 #define PERG_ALT 11                                     // Altura original do sprite do pergaminho.
@@ -169,10 +188,9 @@ void avancarDialogo() {                                 // Passa para a próxima
     }                                                   // Finaliza a verificação.
 }                                                       // Finaliza o avanço.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// CADASTRO DAS POSIÇÕES CORRETAS
-// ======================================================
+// Cadastro das posições corretas
 
 void adicionarAlvo(int circuito, int tipo, float x, float y) { // Cadastra uma posição correta.
 
@@ -248,10 +266,9 @@ void configurarCircuitos() {                            // Configura as posiçõ
     adicionarAlvo(DIVISOR, NOT, 160, 218);               // Cadastra o segundo NOT.
 }                                                       // Finaliza a configuração dos circuitos.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// FUNÇÕES DE PROGRESSO
-// ======================================================
+// Funções de progresso
 
 int contarAcertos(int circuito) {                       // Conta quantas posições já foram preenchidas.
 
@@ -282,9 +299,9 @@ bool circuitoCompleto(int circuito) {                   // Verifica se todas as 
     return contarAcertos(circuito) == quantidadeAlvos[circuito]; // Compara acertos e total.
 }                                                       // Finaliza a verificação.
 
-// ======================================================
-// MENSAGENS TEMPORÁRIAS
-// ======================================================
+//-------------------------------------------------------------------
+
+// Mensagens temporárias
 
 void mostrarMensagem(const char* texto) {               // Exibe uma mensagem temporária.
 
@@ -295,10 +312,9 @@ void mostrarMensagem(const char* texto) {               // Exibe uma mensagem te
     tempoPopup = al_get_time() + 1.2;                   // Define a duração da mensagem em segundos.
 }                                                       // Finaliza a função de mensagem.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DAS PORTAS
-// ======================================================
+// Desenho das portas
 
 void desenharPorta(int tipo, float x, float y, float largura, float altura) { // Desenha uma porta recortando a transparência.
 
@@ -321,10 +337,9 @@ void desenharPorta(int tipo, float x, float y, float largura, float altura) { //
     );                                                  // Finaliza o desenho.
 }                                                       // Finaliza a função da porta.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// INTERFACE
-// ======================================================
+// Interface da tela de circuitos
 
 void desenharInterface() {                              // Desenha os elementos fixos da tela.
 
@@ -354,10 +369,9 @@ void desenharInterface() {                              // Desenha os elementos 
     al_draw_rectangle(240, 435, 929, 565, al_map_rgb(220, 220, 220), 2); // Desenha a borda do painel.
 }                                                       // Finaliza a interface.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DOS MAPAS
-// ======================================================
+// Desenho dos mapas
 
 void desenharMapas() {                                  // Desenha os mapas nos três slots laterais.
 
@@ -387,10 +401,9 @@ void desenharMapas() {                                  // Desenha os mapas nos 
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DO PAINEL DE PORTAS
-// ======================================================
+// Desenho do painel de portas
 
 void desenharPainelPortas() {                           // Desenha as quatro portas disponíveis.
 
@@ -406,10 +419,9 @@ void desenharPainelPortas() {                           // Desenha as quatro por
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DO CIRCUITO E PORTAS CORRETAS
-// ======================================================
+// Desenho do circuito e das portas corretas
 
 void desenharMontagem() {                               // Desenha o circuito na área principal.
 
@@ -465,10 +477,9 @@ void desenharMontagem() {                               // Desenha o circuito na
     al_draw_text(fonte, al_map_rgb(255, 255, 255), 910, 100, ALLEGRO_ALIGN_RIGHT, progresso); // Desenha a porcentagem no canto superior direito.
 }                                                       // Finaliza a função de montagem.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DA PORTA SENDO ARRASTADA
-// ======================================================
+// Desenho da porta sendo arrastada
 
 void desenharArraste() {                                // Desenha a porta acompanhando o mouse.
 
@@ -478,10 +489,9 @@ void desenharArraste() {                                // Desenha a porta acomp
     }                                                   // Finaliza a verificação.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// DESENHO DAS MENSAGENS
-// ======================================================
+// Desenho das mensagens de acerto e erro
 
 void desenharPopup() {                                  // Desenha as mensagens de acerto e erro.
 
@@ -491,7 +501,7 @@ void desenharPopup() {                                  // Desenha as mensagens 
 
         ALLEGRO_COLOR cor;                              // Cria uma variável para a cor da mensagem.
 
-        if (mensagemPopup[0] == 'A') {                  // Verifica se a mensagem começa com A.
+        if (mensagemPopup[0] == 'A' || strstr(mensagemPopup, "COMPLETO")) { // Acerto ou circuito completo.
             cor = al_map_rgb(50, 255, 100);              // Define a cor verde para o acerto.
         }
         else {                                        // Caso seja uma mensagem de erro.
@@ -506,10 +516,9 @@ void desenharPopup() {                                  // Desenha as mensagens 
     }                                                   // Finaliza a verificação.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// SELEÇÃO DOS MAPAS
-// ======================================================
+// Seleção dos mapas
 
 void selecionarMapa(float x, float y) {                 // Verifica se o jogador clicou em um mapa.
 
@@ -530,10 +539,9 @@ void selecionarMapa(float x, float y) {                 // Verifica se o jogador
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// SELEÇÃO DAS PORTAS
-// ======================================================
+// Seleção das portas
 
 void selecionarPorta(float x, float y) {                // Verifica se o jogador selecionou uma porta.
 
@@ -565,10 +573,9 @@ void selecionarPorta(float x, float y) {                // Verifica se o jogador
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// VALIDAÇÃO DA POSIÇÃO
-// ======================================================
+// Validação da posição
 
 void validarPosicao() {                                 // Verifica se a porta foi colocada corretamente.
 
@@ -623,6 +630,12 @@ void validarPosicao() {                                 // Verifica se a porta f
 
         if (circuitoCompleto(mapaSelecionado)) {         // Verifica se todas as portas foram posicionadas.
             mostrarMensagem("CIRCUITO COMPLETO!");       // Exibe a mensagem de conclusão.
+            if (!circuitoRecompensado[mapaSelecionado]) { // Só dá o coração na primeira vez que completa o circuito.
+                circuitoRecompensado[mapaSelecionado] = true; // Marca a recompensa como recebida.
+                vidasMax++;                              // Aumenta a quantidade máxima de corações.
+                vidasJogador++;                          // Ganha o coração novo já cheio.
+                mostrarMensagem("CIRCUITO COMPLETO! +1 CORACAO"); // Avisa a recompensa.
+            }                                           // Finaliza a recompensa.
         }                                               // Finaliza a verificação.
 
     }
@@ -636,10 +649,9 @@ void validarPosicao() {                                 // Verifica se a porta f
     portaArrastada = -1;                                // Limpa a seleção da porta.
 }                                                       // Finaliza a função de validação.
 
+//-------------------------------------------------------------------
 
-// ======================================================
-// LIBERAÇÃO DAS IMAGENS
-// ======================================================
+// Liberação das imagens da tela de circuitos
 
 void limparImagens() {                                  // Libera a memória das imagens.
 
@@ -654,17 +666,17 @@ void limparImagens() {                                  // Libera a memória das
 
 }                                                       // Finaliza a função.
 
+//-------------------------------------------------------------------
 
+// Estado geral das telas do jogo
 
-// ======================================================
-// ESTADO GERAL DAS TELAS DO JOGO
-// ======================================================
-typedef enum { TELA_JOGO, TELA_CIRCUITOS } EstadoTela; // Define as duas telas controladas pela mesma janela.
-EstadoTela telaAtual = TELA_JOGO; // Inicia o jogo na tela principal.
+typedef enum { TELA_MENU, TELA_JOGO, TELA_CIRCUITOS } EstadoTela; // Define as telas controladas pela mesma janela.
+EstadoTela telaAtual = TELA_MENU; // Inicia o jogo na tela de menu
 
-// ======================================================
-// CONSTANTES DO ROBO DO JOGO PRINCIPAL
-// ======================================================
+//-------------------------------------------------------------------
+
+// Constantes do robô do jogo principal
+
 #define FPS 60 // Define a taxa de atualização do jogo.
 #define ALTURA_CHAO 100 // Define a altura reservada ao chão.
 #define TOTAL_FASES 3 // Define a quantidade de fases.
@@ -674,15 +686,17 @@ EstadoTela telaAtual = TELA_JOGO; // Inicia o jogo na tela principal.
 #define LARG_PX 56 // Largura da caixa de colisão do robô na tela (em pixels).
 #define ALT_PX 84 // Altura do robô na tela (em pixels). Os sprites são ajustados a esta altura.
 #define VEL_ANIMACAO 8 // Define o intervalo de troca dos frames de caminhada.
-#define TEMPO_PREPARO 12 // Define o tempo de preparação do ataque.
-#define DURACAO_ATAQUE 24 // Define a duração total do ataque.
+#define TEMPO_PREPARO 3 // Define o tempo de preparação do ataque (frames antes do golpe aparecer).
+#define DURACAO_ATAQUE 18 // Define a duração total do ataque.
+#define ALCANCE_GOLPE 60 // Alcance do golpe (em pixels) à frente do robô.
 #define TEMPO_POUSO 8 // Define por quantos frames o sprite de aterrissagem aparece.
 #define VEL_PULO_SUBINDO -9.0f // Abaixo disso (subindo rápido) usa o sprite pulo_1.
 #define VEL_PULO_APICE 3.0f // Abaixo disso usa o pulo_2; acima disso (caindo) usa o pulo_3.
 
-// ======================================================
-// SPRITES DO ROBO (CARREGADOS DE ARQUIVOS PNG EM ARRAY)
-// ======================================================
+//-------------------------------------------------------------------
+
+// Sprites do robô (carregados de arquivos de imagem em array)
+
 typedef enum {                                          // Índice de cada sprite dentro do array.
     ROBO_PARADO,                                        // Robô parado (lado.png).
     ROBO_ANDAR_A,                                       // Caminhada: perna direita.
@@ -711,7 +725,7 @@ const char* ARQUIVOS_ROBO[ROBO_TOTAL] = {               // Nome do arquivo de ca
     "pulo_3.png",                                       // Pulo 3 (opcional).
     "pulo_4.png",                                       // Aterrissagem (opcional).
     "robo_ataque_1.png",                                // Ataque 1 (opcional: sem o arquivo usa o robô parado).
-    "robo_ataque_2.png",                                // Ataque 2 (opcional: sem o arquivo usa o robô parado).
+    "ataque.png",                                       // Ataque 2: o golpe (opcional: sem o arquivo usa o robô parado).
     "robo_efeito.png"                                   // Efeito do golpe (opcional: sem o arquivo desenha um arco amarelo).
 };                                                      // Finaliza a lista de arquivos.
 
@@ -724,9 +738,16 @@ const float ALTURA_ROBO[ROBO_TOTAL] = {                 // Altura (em pixels) de
     68,                                                 // Pulo 3.
     71,                                                 // Aterrissagem (inclui a poeira).
     ALT_PX,                                             // Ataque 1.
-    ALT_PX,                                             // Ataque 2.
+    81,                                                 // Ataque 2 (golpe com a explosão de energia).
     ALT_PX                                              // Efeito (não usa esta altura).
 };                                                      // Finaliza a tabela de alturas.
+
+const float ANCORA_ROBO[ROBO_TOTAL] = {                 // Posição (0 a 1) do centro do corpo dentro de cada sprite, na mesma ordem do enum.
+    0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f,           // Parado, caminhada e pulos: corpo centralizado.
+    0.5f,                                               // Ataque 1.
+    0.32f,                                              // Ataque 2: o corpo fica à esquerda e a explosão à direita.
+    0.5f                                                // Efeito.
+};                                                      // Finaliza a tabela de âncoras.
 
 ALLEGRO_BITMAP* recortarTransparencia(ALLEGRO_BITMAP* origem) { // Remove a margem transparente em volta do desenho.
     int w = al_get_bitmap_width(origem);                // Largura da imagem original.
@@ -788,11 +809,11 @@ void limparSpritesRobo() {                              // Libera todos os sprit
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a liberação.
 
-void desenharRobo(ALLEGRO_BITMAP* spr, float altura, float x, float y, bool direita) { // Desenha o robô com a altura fixa, mantendo a proporção.
+void desenharRobo(ALLEGRO_BITMAP* spr, float altura, float ancora, float x, float y, bool direita) { // Desenha o robô com a altura fixa, mantendo a proporção.
     float sw = (float)al_get_bitmap_width(spr);         // Largura da imagem.
     float sh = (float)al_get_bitmap_height(spr);        // Altura da imagem.
     float largura = sw * altura / sh;                   // Largura proporcional (evita deformar).
-    float dx = x + LARG_PX / 2.0f - largura / 2.0f;     // Centraliza o desenho na caixa de colisão.
+    float dx = x + LARG_PX / 2.0f - largura * (direita ? ancora : 1.0f - ancora); // Alinha o centro do corpo com o centro da caixa de colisão.
     float dy = y + ALT_PX - altura;                     // Alinha os pés do sprite com a base da caixa de colisão.
     al_draw_scaled_bitmap(spr, 0, 0, sw, sh, dx, dy, largura, altura, direita ? 0 : ALLEGRO_FLIP_HORIZONTAL); // Desenha (espelha se olhar para a esquerda).
 }                                                       // Finaliza o desenho do robô.
@@ -800,9 +821,9 @@ void desenharRobo(ALLEGRO_BITMAP* spr, float altura, float x, float y, bool dire
 // O pergaminho continua desenhado por código (matriz de letras). // Mantém o sprite do pergaminho como estava.
 const char* FRAME_PERGAMINHO[PERG_ALT] = { ".oooooooo.", "obbbbbbbbo", ".oppppppo.", ".opoooopo.", ".oppppppo.", ".opoooopo.", ".oppppppo.", ".opoorrpo.", ".oppppppo.", "obbbbbbbbo", ".oooooooo." }; // Define o sprite do pergaminho.
 
-// ======================================================
-// PLATAFORMAS
-// ======================================================
+//-------------------------------------------------------------------
+
+// Plataformas
 
 #define MAX_PLAT 6                                      // Quantidade máxima de plataformas por fase.
 #define ALT_PLAT 14                                     // Espessura visual das plataformas.
@@ -838,6 +859,199 @@ void desenharPlataformas(int fase) {                    // Desenha as plataforma
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza o desenho.
 
+//-------------------------------------------------------------------
+
+// Inimigos
+
+#define CHAO_Y (ALTURA_TELA - ALTURA_CHAO)              // Altura do chão onde os inimigos andam.
+#define MAX_INIMIGOS 4                                  // Quantidade máxima de inimigos por fase.
+#define TEMPO_INVULNERAVEL 90                           // Frames de invulnerabilidade depois de levar dano.
+#define TEMPO_DANO_INIMIGO 14                           // Frames em que o inimigo fica atordoado ao ser atingido.
+#define VEL_ANIM_INIMIGO 12                             // Intervalo de troca dos frames dos inimigos.
+
+typedef enum { INIMIGO_RASTEJADOR, INIMIGO_SENTINELA, INIMIGO_TIPOS } TipoInimigo; // Tipos de inimigos.
+
+typedef struct {                                        // Cria a estrutura de um inimigo.
+    int tipo;                                           // Tipo do inimigo.
+    float x;                                            // Posição horizontal do centro.
+    float xInicial;                                     // Posição de origem (para reiniciar).
+    float xMin;                                         // Limite esquerdo da patrulha.
+    float xMax;                                         // Limite direito da patrulha.
+    bool direita;                                       // Sentido do movimento.
+    bool ativo;                                         // Informa se ainda está vivo.
+    int vida;                                           // Vida restante.
+    int tempoDano;                                      // Frames restantes de atordoamento.
+    int anim;                                           // Contador da animação.
+    int ultimoGolpe;                                    // Último golpe que o atingiu.
+} Inimigo;                                              // Finaliza a estrutura.
+
+const char* ARQUIVOS_INIMIGO[INIMIGO_TIPOS][2] = {      // Arquivos dos dois frames de cada inimigo.
+    { "inimigo_rastejador_1.png", "inimigo_rastejador_2.png" }, // Rastejador.
+    { "inimigo_sentinela_1.png", "inimigo_sentinela_2.png" }    // Sentinela.
+};                                                      // Finaliza a lista de arquivos.
+
+const float ALTURA_INIMIGO[INIMIGO_TIPOS] = { 44, 88 }; // Altura de cada inimigo na tela.
+const float VEL_INIMIGO[INIMIGO_TIPOS] = { 1.1f, 1.6f }; // Velocidade de cada inimigo.
+const int VIDA_INIMIGO[INIMIGO_TIPOS] = { 2, 3 };       // Quantidade de golpes para derrotar cada inimigo.
+
+ALLEGRO_BITMAP* sprInimigo[INIMIGO_TIPOS][2];           // Sprites dos inimigos (tipo x frame).
+bool inimigosDisponiveis = false;                       // Informa se todos os sprites foram carregados.
+Inimigo inimigos[TOTAL_FASES][MAX_INIMIGOS];            // Inimigos de cada fase.
+int qtdInimigos[TOTAL_FASES] = { 0, 0, 0 };             // Quantidade de inimigos de cada fase.
+int tempoInvulneravel = 0;                              // Frames restantes de invulnerabilidade.
+double tempoAvisoMorte = 0;                             // Momento em que o aviso de derrota desaparece.
+
+void carregarSpritesInimigos() {                        // Carrega os sprites dos inimigos.
+    inimigosDisponiveis = true;                         // Assume que tudo será carregado.
+    for (int t = 0; t < INIMIGO_TIPOS; t++) {           // Percorre os tipos.
+        for (int f = 0; f < 2; f++) {                   // Percorre os frames.
+            ALLEGRO_BITMAP* b = carregarImagem(ARQUIVOS_INIMIGO[t][f]); // Carrega o arquivo.
+            if (b) b = recortarTransparencia(b);        // Remove a margem transparente.
+            else inimigosDisponiveis = false;           // Faltou um arquivo.
+            sprInimigo[t][f] = b;                       // Guarda o sprite.
+        }                                               // Finaliza os frames.
+    }                                                   // Finaliza os tipos.
+    if (!inimigosDisponiveis) printf("Aviso: sprites dos inimigos nao encontrados; o jogo seguira sem inimigos.\n"); // Avisa a falta.
+}                                                       // Finaliza o carregamento.
+
+void limparSpritesInimigos() {                          // Libera os sprites dos inimigos.
+    for (int t = 0; t < INIMIGO_TIPOS; t++) {           // Percorre os tipos.
+        for (int f = 0; f < 2; f++) {                   // Percorre os frames.
+            if (sprInimigo[t][f]) al_destroy_bitmap(sprInimigo[t][f]); // Libera o sprite.
+            sprInimigo[t][f] = NULL;                    // Evita ponteiro inválido.
+        }                                               // Finaliza os frames.
+    }                                                   // Finaliza os tipos.
+}                                                       // Finaliza a liberação.
+
+void adicionarInimigo(int fase, int tipo, float x, float xMin, float xMax) { // Cadastra um inimigo em uma fase.
+    if (fase < 0 || fase >= TOTAL_FASES || qtdInimigos[fase] >= MAX_INIMIGOS) return; // Protege os limites.
+    Inimigo* e = &inimigos[fase][qtdInimigos[fase]++];  // Obtém o próximo espaço livre.
+    e->tipo = tipo;                                     // Define o tipo.
+    e->x = x;                                           // Define a posição inicial.
+    e->xInicial = x;                                    // Guarda a origem.
+    e->xMin = xMin;                                     // Define o limite esquerdo.
+    e->xMax = xMax;                                     // Define o limite direito.
+    e->direita = false;                                 // Começa indo para a esquerda.
+    e->ativo = true;                                    // Começa vivo.
+    e->vida = VIDA_INIMIGO[tipo];                       // Define a vida.
+    e->tempoDano = 0;                                   // Sem atordoamento.
+    e->anim = 0;                                        // Zera a animação.
+    e->ultimoGolpe = 0;                                 // Nenhum golpe recebido.
+}                                                       // Finaliza o cadastro.
+
+void configurarInimigos() {                             // Posiciona os inimigos de cada fase.
+    for (int f = 0; f < TOTAL_FASES; f++) qtdInimigos[f] = 0; // Limpa os cadastros.
+    if (!inimigosDisponiveis) return;                   // Sem sprites, não cria inimigos.
+    adicionarInimigo(0, INIMIGO_RASTEJADOR, 560, 470, 700); // Fase 1: um rastejador embaixo da escada.
+    adicionarInimigo(1, INIMIGO_RASTEJADOR, 300, 200, 420); // Fase 2: rastejador no começo.
+    adicionarInimigo(1, INIMIGO_SENTINELA, 680, 580, 820);  // Fase 2: sentinela perto do pergaminho.
+    adicionarInimigo(2, INIMIGO_SENTINELA, 300, 200, 440);  // Fase 3: primeiro sentinela.
+    adicionarInimigo(2, INIMIGO_RASTEJADOR, 540, 470, 620); // Fase 3: rastejador no meio.
+    adicionarInimigo(2, INIMIGO_SENTINELA, 720, 640, 860);  // Fase 3: sentinela perto do pergaminho.
+}                                                       // Finaliza a configuração.
+
+void reiniciarInimigos() {                              // Revive todos os inimigos.
+    for (int f = 0; f < TOTAL_FASES; f++) {             // Percorre as fases.
+        for (int i = 0; i < qtdInimigos[f]; i++) {      // Percorre os inimigos.
+            Inimigo* e = &inimigos[f][i];               // Obtém o inimigo.
+            e->x = e->xInicial;                         // Volta à origem.
+            e->direita = false;                         // Volta a ir para a esquerda.
+            e->ativo = true;                            // Revive.
+            e->vida = VIDA_INIMIGO[e->tipo];            // Restaura a vida.
+            e->tempoDano = 0;                           // Sem atordoamento.
+            e->ultimoGolpe = 0;                         // Zera o golpe recebido.
+        }                                               // Finaliza os inimigos.
+    }                                                   // Finaliza as fases.
+}                                                       // Finaliza o reinício.
+
+void caixaInimigo(const Inimigo* e, float* x1, float* y1, float* x2, float* y2) { // Calcula a caixa de colisão do inimigo.
+    ALLEGRO_BITMAP* b = sprInimigo[e->tipo][0];         // Sprite de referência.
+    float altura = ALTURA_INIMIGO[e->tipo];             // Altura na tela.
+    float largura = altura * al_get_bitmap_width(b) / al_get_bitmap_height(b); // Largura proporcional.
+    float meia = largura * 0.4f;                        // Meia largura da caixa (um pouco menor que o desenho).
+    *x1 = e->x - meia;                                  // Borda esquerda.
+    *x2 = e->x + meia;                                  // Borda direita.
+    *y1 = CHAO_Y - altura * 0.92f;                      // Topo.
+    *y2 = CHAO_Y;                                       // Base (no chão).
+}                                                       // Finaliza a caixa.
+
+void atualizarInimigos(int fase, float jogadorX, float jogadorPes) { // Move os inimigos da fase.
+    for (int i = 0; i < qtdInimigos[fase]; i++) {       // Percorre os inimigos.
+        Inimigo* e = &inimigos[fase][i];                // Obtém o inimigo.
+        if (!e->ativo) continue;                        // Ignora os derrotados.
+        if (e->tempoDano > 0) { e->tempoDano--; continue; } // Atordoado: não se move.
+        float vel = VEL_INIMIGO[e->tipo];               // Velocidade base.
+        bool perseguindo = false;                       // Indica se está perseguindo o robô.
+        if (e->tipo == INIMIGO_SENTINELA && fabsf(jogadorX - e->x) < 230.0f && jogadorPes > CHAO_Y - 60) { // O sentinela persegue quem chega perto.
+            e->direita = jogadorX > e->x;               // Vira para o robô.
+            vel *= 1.4f;                                // Corre mais rápido.
+            perseguindo = true;                         // Marca a perseguição.
+        }                                               // Finaliza a perseguição.
+        if (!perseguindo) {                             // Patrulha entre os limites.
+            if (e->x <= e->xMin) e->direita = true;     // Vira para a direita no limite esquerdo.
+            else if (e->x >= e->xMax) e->direita = false; // Vira para a esquerda no limite direito.
+        }                                               // Finaliza a patrulha.
+        e->x += e->direita ? vel : -vel;                // Move o inimigo.
+        if (e->x < e->xMin) e->x = e->xMin;             // Respeita o limite esquerdo.
+        if (e->x > e->xMax) e->x = e->xMax;             // Respeita o limite direito.
+        e->anim++;                                      // Avança a animação.
+    }                                                   // Finaliza o laço.
+}                                                       // Finaliza a atualização.
+
+void golpearInimigos(int fase, float x, float y, bool direita, int idAtaque) { // Aplica o golpe do robô nos inimigos à frente.
+    float ax1, ax2;                                     // Limites horizontais do golpe.
+    if (direita) { ax1 = x + LARG_PX - 10; ax2 = x + LARG_PX + ALCANCE_GOLPE; } // Golpe para a direita.
+    else { ax1 = x - ALCANCE_GOLPE; ax2 = x + 10; }     // Golpe para a esquerda.
+    float ay1 = y + 10, ay2 = y + ALT_PX;               // Limites verticais do golpe.
+    for (int i = 0; i < qtdInimigos[fase]; i++) {       // Percorre os inimigos.
+        Inimigo* e = &inimigos[fase][i];                // Obtém o inimigo.
+        if (!e->ativo || e->ultimoGolpe == idAtaque) continue; // Ignora derrotados e já atingidos por este golpe.
+        float ex1, ey1, ex2, ey2;                       // Caixa do inimigo.
+        caixaInimigo(e, &ex1, &ey1, &ex2, &ey2);        // Calcula a caixa.
+        if (ax2 > ex1 && ax1 < ex2 && ay2 > ey1 && ay1 < ey2) { // Verifica o acerto.
+            e->ultimoGolpe = idAtaque;                  // Registra o golpe.
+            e->vida--;                                  // Tira uma vida.
+            e->tempoDano = TEMPO_DANO_INIMIGO;          // Atordoa o inimigo.
+            e->x += direita ? 30.0f : -30.0f;           // Empurra o inimigo.
+            if (e->x < 20) e->x = 20;                   // Limita à borda esquerda.
+            if (e->x > LARGURA_TELA - 20) e->x = LARGURA_TELA - 20; // Limita à borda direita.
+            if (e->vida <= 0) e->ativo = false;         // Derrotado.
+        }                                               // Finaliza o acerto.
+    }                                                   // Finaliza o laço.
+}                                                       // Finaliza o golpe.
+
+int inimigoTocandoJogador(int fase, float x, float y) { // Retorna o inimigo que encosta no robô (ou -1).
+    float jx1 = x + 12, jx2 = x + LARG_PX - 12;         // Limites horizontais do robô.
+    float jy1 = y + 8, jy2 = y + ALT_PX;                // Limites verticais do robô.
+    for (int i = 0; i < qtdInimigos[fase]; i++) {       // Percorre os inimigos.
+        Inimigo* e = &inimigos[fase][i];                // Obtém o inimigo.
+        if (!e->ativo) continue;                        // Ignora os derrotados.
+        float ex1, ey1, ex2, ey2;                       // Caixa do inimigo.
+        caixaInimigo(e, &ex1, &ey1, &ex2, &ey2);        // Calcula a caixa.
+        if (jx2 > ex1 && jx1 < ex2 && jy2 > ey1 && jy1 < ey2) return i; // Há contato.
+    }                                                   // Finaliza o laço.
+    return -1;                                          // Nenhum contato.
+}                                                       // Finaliza a verificação.
+
+void desenharInimigos(int fase) {                       // Desenha os inimigos da fase.
+    for (int i = 0; i < qtdInimigos[fase]; i++) {       // Percorre os inimigos.
+        Inimigo* e = &inimigos[fase][i];                // Obtém o inimigo.
+        if (!e->ativo) continue;                        // Ignora os derrotados.
+        int frame = (e->anim / VEL_ANIM_INIMIGO) % 2;   // Escolhe o frame da animação.
+        ALLEGRO_BITMAP* b = sprInimigo[e->tipo][frame]; // Obtém o sprite.
+        float sw = (float)al_get_bitmap_width(b);       // Largura original.
+        float sh = (float)al_get_bitmap_height(b);      // Altura original.
+        float altura = ALTURA_INIMIGO[e->tipo];         // Altura na tela.
+        float largura = sw * altura / sh;               // Largura proporcional.
+        ALLEGRO_COLOR cor = (e->tempoDano > 0 && (e->tempoDano / 3) % 2 == 0) ? al_map_rgb(255, 120, 120) : al_map_rgb(255, 255, 255); // Pisca em vermelho ao ser atingido.
+        al_draw_tinted_scaled_bitmap(b, cor, 0, 0, sw, sh, e->x - largura / 2.0f, CHAO_Y - altura, largura, altura, e->direita ? ALLEGRO_FLIP_HORIZONTAL : 0); // Desenha (os sprites olham para a esquerda).
+    }                                                   // Finaliza o laço.
+}                                                       // Finaliza o desenho.
+
+//-------------------------------------------------------------------
+
+// Diálogo do robô
+
 void desenharDialogo() {                                // Desenha a caixa de diálogo do robô.
     if (!dialogoAtivo || dialogoFase < 0) return;       // Sai quando não há diálogo.
     char pagina[20];                                    // Texto do contador de falas.
@@ -849,6 +1063,10 @@ void desenharDialogo() {                                // Desenha a caixa de di
     al_draw_text(fonte, al_map_rgb(150, 150, 160), 830, 128, ALLEGRO_ALIGN_RIGHT, pagina); // Contador.
     al_draw_text(fonte, al_map_rgb(130, 220, 255), 830, 215, ALLEGRO_ALIGN_RIGHT, "ENTER / CLIQUE PARA CONTINUAR"); // Instrução.
 }                                                       // Finaliza o diálogo.
+
+//-------------------------------------------------------------------
+
+// Sprite do pergaminho (criado por código)
 
 ALLEGRO_COLOR cor_do_pixel(char letra) { // Converte cada letra do sprite do pergaminho em uma cor do Allegro.
     switch (letra) { // Seleciona a cor conforme o caractere recebido.
@@ -873,6 +1091,16 @@ ALLEGRO_BITMAP* criar_sprite(const char* linhas[], int larg, int alt) { // Cria 
     return bmp; // Retorna o sprite criado.
 } // Finaliza a criação de sprites.
 
+//-------------------------------------------------------------------
+
+// Tela principal do jogo
+
+void desenharCoracao(float cx, float cy, float r, ALLEGRO_COLOR cor) { // Desenha um coração com formas simples.
+    al_draw_filled_circle(cx - r * 0.9f, cy, r, cor);   // Lóbulo esquerdo.
+    al_draw_filled_circle(cx + r * 0.9f, cy, r, cor);   // Lóbulo direito.
+    al_draw_filled_triangle(cx - r * 1.85f, cy + r * 0.35f, cx + r * 1.85f, cy + r * 0.35f, cx, cy + r * 2.3f, cor); // Ponta de baixo.
+}                                                       // Finaliza o desenho do coração.
+
 void desenharBotaoCircuitos() { // Desenha o botão que abre a tela de montagem.
     al_draw_filled_rounded_rectangle(790, 12, 948, 48, 7, 7, al_map_rgb(15, 65, 95)); // Desenha o fundo do botão.
     al_draw_rounded_rectangle(790, 12, 948, 48, 7, 7, al_map_rgb(0, 190, 255), 2); // Desenha a borda do botão.
@@ -882,6 +1110,7 @@ void desenharBotaoCircuitos() { // Desenha o botão que abre a tela de montagem.
 void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bool no_chao, bool virado_direita, bool andando, int contador_anim, bool atacando, int tempo_ataque, int seq_andar[4], float vel_y, int tempo_pouso) { // Desenha a tela principal e o robô.
     al_draw_scaled_bitmap(fundo, 0, 0, al_get_bitmap_width(fundo), al_get_bitmap_height(fundo), 0, 0, LARGURA_TELA, ALTURA_TELA, 0); // Desenha o cenário de fundo.
     desenharPlataformas(fase); // Desenha as plataformas da fase.
+    desenharInimigos(fase); // Desenha os inimigos da fase.
     if (!pergaminhoColetado[fase]) { // Desenha o pergaminho enquanto não foi coletado.
         float bob = sinf((float)al_get_time() * 3.0f) * 4.0f; // Faz o pergaminho flutuar.
         float px = PERG_X[fase]; // Posição horizontal.
@@ -895,7 +1124,7 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
     else if (!no_chao) idx = (vel_y < VEL_PULO_SUBINDO) ? ROBO_PULO_1 : (vel_y < VEL_PULO_APICE) ? ROBO_PULO_2 : ROBO_PULO_3; // Escolhe o sprite do pulo conforme a velocidade vertical.
     else if (tempo_pouso > 0 && !andando) idx = ROBO_PULO_4; // Mostra a aterrissagem por alguns frames.
     else if (andando) idx = seq_andar[(contador_anim / VEL_ANIMACAO) % 4]; // Escolhe o frame da caminhada (seq_andar guarda índices do array).
-    desenharRobo(sprRobo[idx], ALTURA_ROBO[idx], x, y, virado_direita); // Desenha o robô na posição atual.
+    if (tempoInvulneravel == 0 || (tempoInvulneravel / 4) % 2 == 0) desenharRobo(sprRobo[idx], ALTURA_ROBO[idx], ANCORA_ROBO[idx], x, y, virado_direita); // Desenha o robô (pisca ao ficar invulnerável).
     if (atacando && tempo_ataque >= TEMPO_PREPARO) { // Desenha o efeito do golpe na fase de impacto.
         int flags = virado_direita ? 0 : ALLEGRO_FLIP_HORIZONTAL; // Define se o efeito deve ser espelhado.
         ALLEGRO_BITMAP* efeito = sprRobo[ROBO_EFEITO]; // Obtém o sprite do efeito (pode não existir).
@@ -905,7 +1134,7 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
             float fx_x = virado_direita ? x + LARG_PX : x - fw; // Posição horizontal do efeito.
             al_draw_scaled_bitmap(efeito, 0, 0, al_get_bitmap_width(efeito), al_get_bitmap_height(efeito), fx_x, y + ALT_PX * 0.25f, fw, fh, flags); // Desenha o efeito.
         }
-        else { // Sem imagem: desenha um arco amarelo por código.
+        else if (sprRoboCompartilhado[ROBO_ATAQUE_2]) { // Sem as imagens de ataque: desenha um arco amarelo por código.
             float cx = x + LARG_PX / 2.0f, cy = y + ALT_PX / 2.0f; // Centro do robô.
             float ini = virado_direita ? -0.9f : 3.14159265f - 0.9f; // Ângulo inicial conforme a direção.
             al_draw_arc(cx, cy, LARG_PX / 2.0f + 22, ini, 1.8f, al_map_rgb(255, 210, 0), 6); // Arco amarelo.
@@ -916,6 +1145,13 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
     char hud[40]; // Texto do contador.
     snprintf(hud, sizeof(hud), "PERGAMINHOS: %d/3", totalPergaminhos); // Formata o contador.
     al_draw_text(fonte, al_map_rgb(255, 220, 90), 10, 10, 0, hud); // Mostra o contador no canto.
+    al_draw_text(fonte, al_map_rgb(255, 255, 255), 10, 24, 0, "VIDA:"); // Rótulo da vida.
+    for (int i = 0; i < vidasMax; i++) desenharCoracao(64 + i * 20, 26, 5.0f, i < vidasJogador ? al_map_rgb(235, 50, 50) : al_map_rgb(70, 70, 80)); // Um coração por vida (cheio ou vazio).
+    if (al_get_time() < tempoAvisoMorte) { // Avisa que o robô foi derrotado.
+        al_draw_filled_rounded_rectangle(250, 150, 710, 200, 10, 10, al_map_rgb(20, 30, 45)); // Fundo do aviso.
+        al_draw_rounded_rectangle(250, 150, 710, 200, 10, 10, al_map_rgb(235, 50, 50), 3); // Borda vermelha.
+        al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 170, ALLEGRO_ALIGN_CENTRE, "VOCE FOI DERROTADO! TENTE DE NOVO"); // Texto do aviso.
+    } // Finaliza o aviso de derrota.
     if (pergaminhoAviso >= 0 && al_get_time() < tempoAvisoPergaminho) { // Mostra o aviso de coleta.
         char linha[80]; // Texto do aviso.
         snprintf(linha, sizeof(linha), "Circuito %s liberado na mesa!", nomeCircuito(pergaminhoAviso)); // Monta a frase.
@@ -928,7 +1164,32 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
     desenharDialogo(); // Exibe o diálogo do robô quando existir.
 } // Finaliza o desenho da tela principal.
 
+//-------------------------------------------------------------------
+
+// Menu inicial
+
+void desenharMenu(ALLEGRO_BITMAP* menu) {               // Desenha a tela de menu inicial.
+    al_draw_scaled_bitmap(menu, 0, 0, al_get_bitmap_width(menu), al_get_bitmap_height(menu), 0, 0, LARGURA_TELA, ALTURA_TELA, 0); // Ajusta a imagem à janela.
+    if (MENU_DEBUG) {                                   // Mostra a área clicável para calibrar.
+        al_draw_rectangle(MENU_BTN_X1 * LARGURA_TELA, MENU_BTN_Y1 * ALTURA_TELA, MENU_BTN_X2 * LARGURA_TELA, MENU_BTN_Y2 * ALTURA_TELA, al_map_rgb(255, 0, 0), 2); // Retângulo vermelho.
+    }                                                   // Finaliza o modo de calibração.
+}                                                       // Finaliza o desenho do menu.
+
+bool cliqueNoStart(float mx, float my) {                // Verifica se o clique foi na área do botão start.
+    float fx = mx / LARGURA_TELA;                       // Posição horizontal em proporção.
+    float fy = my / ALTURA_TELA;                        // Posição vertical em proporção.
+    if (MENU_DEBUG) printf("Clique no menu: x=%.2f y=%.2f\n", fx, fy); // Ajuda a calibrar a área.
+    return fx >= MENU_BTN_X1 && fx <= MENU_BTN_X2 && fy >= MENU_BTN_Y1 && fy <= MENU_BTN_Y2; // Dentro da área?
+}                                                       // Finaliza a verificação.
+
+//-------------------------------------------------------------------
+
+// Função principal
+
 int main() { // Inicia o jogo completo com uma única janela Allegro.
+
+    // Inicialização do Allegro, janela, fila de eventos e temporizador
+
     if (!al_init()) { printf("Erro ao iniciar o Allegro\n"); return -1; } // Inicializa o Allegro e trata falha.
     if (!al_init_image_addon()) { printf("Erro ao iniciar imagens\n"); return -1; } // Inicializa o complemento de imagens.
     if (!al_init_primitives_addon()) { printf("Erro ao iniciar primitivas\n"); return -1; } // Inicializa desenhos geométricos.
@@ -944,7 +1205,16 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     al_register_event_source(filaEventos, al_get_timer_event_source(temporizador)); // Registra eventos do temporizador.
     al_register_event_source(filaEventos, al_get_keyboard_event_source()); // Registra eventos do teclado.
     al_register_event_source(filaEventos, al_get_mouse_event_source()); // Registra eventos do mouse.
+
+    //-------------------------------------------------------------------
+
+    // Carregamento das imagens e sprites
+
     ALLEGRO_BITMAP* fundo = carregarImagem("pixil-frame-0.jpeg"); // Carrega o cenário principal.
+    ALLEGRO_BITMAP* menu = carregarImagem("menu.jpg.jpeg");  // Carrega a imagem do menu.
+    if (!menu) return -1;                               // Interrompe se o menu não for encontrado. 
+
+
     if (!fundo) return -1; // Interrompe se o cenário não for encontrado.
     if (!carregarImagens()) { limparImagens(); al_destroy_bitmap(fundo); return -1; } // Carrega as imagens da tela de circuitos.
     if (!carregarSpritesRobo()) { limparSpritesRobo(); limparImagens(); al_destroy_bitmap(fundo); return -1; } // Carrega os sprites do robô a partir dos arquivos PNG.
@@ -952,6 +1222,12 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     al_set_target_backbuffer(janela); // Restaura o desenho para a janela principal.
     if (!sprPergaminho) { printf("Erro ao criar sprite do pergaminho\n"); return -1; } // Verifica se o sprite foi criado.
     configurarCircuitos(); // Cadastra as posições corretas dos três circuitos.
+    carregarSpritesInimigos(); // Carrega os sprites dos inimigos (opcional).
+    configurarInimigos(); // Posiciona os inimigos de cada fase.
+    //-------------------------------------------------------------------
+
+    // Variáveis de estado do robô e do jogo
+
     int seq_andar[4] = { ROBO_ANDAR_A, ROBO_PARADO, ROBO_ANDAR_B, ROBO_PARADO }; // Sequência da caminhada (índices do array sprRobo).
     int fase = 0; // Inicia na primeira fase.
     float x = 50; // Define a posição horizontal inicial do robô.
@@ -965,8 +1241,13 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     bool atacando = false; // Inicializa o estado de ataque.
     int tempo_ataque = 0; // Inicializa o contador do ataque.
     int tempo_pouso = 0; // Inicializa o contador da aterrissagem.
+    int id_ataque = 0; // Identifica cada golpe para acertar cada inimigo só uma vez por golpe.
     bool rodando = true; // Controla a execução do jogo inteiro.
     bool redesenhar = true; // Solicita o primeiro desenho da tela.
+    //-------------------------------------------------------------------
+
+    // Loop principal (eventos, atualização e desenho)
+
     al_start_timer(temporizador); // Inicia a atualização do jogo.
     while (rodando) { // Mantém o jogo principal em execução.
         ALLEGRO_EVENT evento; // Reserva a variável do evento recebido.
@@ -980,13 +1261,19 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
             }
             else { // Controles normais do jogo.
                 if ((tecla == ALLEGRO_KEY_SPACE || tecla == ALLEGRO_KEY_UP) && no_chao && !atacando) { vel_y = FORCA_PULO; no_chao = false; } // Executa o pulo quando permitido.
-                if (tecla == ALLEGRO_KEY_X && !atacando) { atacando = true; tempo_ataque = 0; } // Inicia o ataque (golpe).
+                if (tecla == ALLEGRO_KEY_X && !atacando) { atacando = true; tempo_ataque = 0; id_ataque++; } // Inicia o ataque (golpe).
             } // Finaliza os controles.
         } // Finaliza o tratamento do teclado.
+
+        else if (evento.type == ALLEGRO_EVENT_KEY_DOWN && telaAtual == TELA_MENU) { // Teclas no menu.
+            if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) rodando = false; // ESC fecha o jogo.
+        }
+
         else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && evento.mouse.button == 1) { // Trata cliques do botão esquerdo.
             float mx = evento.mouse.x; // Lê a posição horizontal do clique.
             float my = evento.mouse.y; // Lê a posição vertical do clique.
-            if (telaAtual == TELA_JOGO && dialogoAtivo) avancarDialogo(); // Clique avança o diálogo.
+            if (telaAtual == TELA_MENU) { if (cliqueNoStart(mx, my)) telaAtual = TELA_JOGO; } // Clique no start inicia o jogo.
+            else if (telaAtual == TELA_JOGO && dialogoAtivo) avancarDialogo(); // Clique avança o diálogo.
             else if (telaAtual == TELA_JOGO && mx >= 790 && mx <= 948 && my >= 12 && my <= 48) { telaAtual = TELA_CIRCUITOS; arrastando = false; portaArrastada = -1; } // Abre a tela de circuitos pelo botão principal.
             else if (telaAtual == TELA_CIRCUITOS) { // Trata os cliques da tela de montagem.
                 if (mx >= 790 && mx <= 948 && my >= 12 && my <= 42) { telaAtual = TELA_JOGO; arrastando = false; portaArrastada = -1; } // Volta ao jogo principal sem perder o progresso.
@@ -1019,6 +1306,26 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
                 if (no_chao && !estava_no_chao) tempo_pouso = TEMPO_POUSO; // Acabou de aterrissar: inicia o sprite de aterrissagem.
                 else if (!no_chao) tempo_pouso = 0; // No ar: cancela a aterrissagem.
                 else if (tempo_pouso > 0) tempo_pouso--; // No chão: conta o tempo da aterrissagem.
+                if (atacando && tempo_ataque >= TEMPO_PREPARO) golpearInimigos(fase, x, y, virado_direita, id_ataque); // Aplica o golpe nos inimigos à frente.
+                atualizarInimigos(fase, x + LARG_PX / 2.0f, y + ALT_PX); // Move os inimigos da fase.
+                if (tempoInvulneravel > 0) tempoInvulneravel--; // Conta o tempo de invulnerabilidade depois de levar dano.
+                int tocado = inimigoTocandoJogador(fase, x, y); // Verifica o contato com algum inimigo.
+                if (tocado >= 0 && tempoInvulneravel == 0) { // Leva dano ao encostar em um inimigo.
+                    vidasJogador--; // Perde uma vida.
+                    tempoInvulneravel = TEMPO_INVULNERAVEL; // Fica invulnerável por um tempo.
+                    float dir = (x + LARG_PX / 2.0f < inimigos[fase][tocado].x) ? -1.0f : 1.0f; // Sentido contrário ao inimigo.
+                    x += dir * 40.0f; // Empurra o robô para longe do inimigo.
+                    if (x < 0) x = 0; // Não passa da borda esquerda.
+                    if (x + LARG_PX > LARGURA_TELA) x = LARGURA_TELA - LARG_PX; // Não passa da borda direita.
+                    vel_y = -8.0f; no_chao = false; atacando = false; // Dá um pequeno pulo para trás.
+                    if (vidasJogador <= 0) { // Acabaram as vidas: recomeça a fase.
+                        vidasJogador = vidasMax; // Restaura todos os corações.
+                        tempoInvulneravel = TEMPO_INVULNERAVEL; // Dá um tempo para se recompor.
+                        x = 50; y = y_chao - ALT_PX; vel_y = 0; no_chao = true; // Volta ao início da fase.
+                        reiniciarInimigos(); // Os inimigos derrotados voltam.
+                        tempoAvisoMorte = al_get_time() + 2.5; // Mostra o aviso de derrota.
+                    } // Finaliza o recomeço.
+                } // Finaliza o dano.
                 if (x < 0) { if (fase > 0) { fase--; x = LARGURA_TELA - LARG_PX; } else x = 0; } // Troca para a fase anterior ou limita a borda esquerda.
                 if (x + LARG_PX > LARGURA_TELA) { if (fase < TOTAL_FASES - 1) { fase++; x = 0; } else x = LARGURA_TELA - LARG_PX; } // Troca para a próxima fase ou limita a borda direita.
                 if (!pergaminhoColetado[fase]) { // Verifica se o robô tocou o pergaminho.
@@ -1034,14 +1341,22 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
         } // Finaliza o evento do temporizador.
         if (redesenhar && al_is_event_queue_empty(filaEventos)) { // Desenha quando a fila de eventos está vazia.
             al_set_target_backbuffer(janela); // Garante que o destino seja a janela principal.
-            if (telaAtual == TELA_JOGO) desenharJogoPrincipal(fundo, fase, x, y, no_chao, virado_direita, andando, contador_anim, atacando, tempo_ataque, seq_andar, vel_y, tempo_pouso); // Desenha o jogo de plataforma.
+
+            if (telaAtual == TELA_MENU) desenharMenu(menu); // Desenha o menu inicial.
+            else if (telaAtual == TELA_JOGO) desenharJogoPrincipal(fundo, fase, x, y, no_chao, virado_direita, andando, contador_anim, atacando, tempo_ataque, seq_andar, vel_y, tempo_pouso); // Desenha o jogo de plataforma.
             else { desenharInterface(); desenharMapas(); desenharMontagem(); desenharPainelPortas(); desenharArraste(); desenharPopup(); } // Desenha a tela de circuitos e suas janelas.
             al_flip_display(); // Apresenta o quadro desenhado.
             redesenhar = false; // Marca o quadro como atualizado.
         } // Finaliza a atualização visual.
     } // Finaliza o loop principal do jogo.
+    //-------------------------------------------------------------------
+
+    // Liberação dos recursos e encerramento
+
     limparImagens(); // Libera as imagens da tela de circuitos.
     limparSpritesRobo(); // Libera todos os sprites do robô (array).
+    limparSpritesInimigos(); // Libera os sprites dos inimigos.
+    al_destroy_bitmap(menu);                            // Libera a imagem do menu.
     al_destroy_bitmap(fundo); // Libera o cenário do jogo principal.
     al_destroy_bitmap(sprPergaminho); // Libera o sprite do pergaminho.
     al_destroy_font(fonte); // Libera a fonte da interface.
@@ -1050,3 +1365,5 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     al_destroy_display(janela); // Fecha a única janela do jogo.
     return 0; // Informa que o programa terminou corretamente.
 } // Finaliza a função principal.
+
+//-------------------------------------------------------------------
