@@ -1,13 +1,13 @@
-#include <stdio.h>
-#include <stdbool.h>
-#include <math.h>
-#include <allegro5/allegro.h>
-#include <allegro5/allegro_image.h>
-#include <allegro5/allegro_primitives.h>
-#include <allegro5/allegro_font.h>
+#include <stdio.h>                                      // Biblioteca de entrada e saída.
+#include <stdbool.h>                                    // Biblioteca de valores booleanos.
+#include <math.h>                                       // Biblioteca de cálculos matemáticos.
+#include <allegro5/allegro.h>                           // Biblioteca principal do Allegro.
+#include <allegro5/allegro_image.h>                     // Biblioteca de imagens.
+#include <allegro5/allegro_primitives.h>                // Biblioteca de formas geométricas.
+#include <allegro5/allegro_font.h>                      // Disponibiliza fontes e textos.
 
-#define LARGURA_TELA 1480                    // Define a largura da janela.
-#define ALTURA_TELA  960                          // Define a altura da janela.
+#define LARGURA_TELA 960                            // Define a largura da janela.
+#define ALTURA_TELA 600                                // Define a altura da janela.
 
 #define MAPA_X 239                                      // Define a posição horizontal do mapa.
 #define MAPA_Y 89                                       // Define a posição vertical do mapa.
@@ -39,15 +39,9 @@ ALLEGRO_EVENT_QUEUE* filaEventos = NULL;                // Guarda a fila de even
 ALLEGRO_TIMER* temporizador = NULL;                     // Guarda o temporizador.
 ALLEGRO_FONT* fonte = NULL;                             // Guarda a fonte utilizada.
 
-ALLEGRO_BITMAP* mapasApagados[3] = { NULL, NULL, NULL };                       // Guarda as imagens dos circuitos apagados.
-ALLEGRO_BITMAP* mapasCompletos[3] = { NULL, NULL, NULL };                      // Guarda as imagens dos circuitos completos.
-ALLEGRO_BITMAP* portas[4] = { NULL, NULL, NULL, NULL }; // Guarda as imagens das quatro portas.
-bool melhoriasDesbloqueadas[3] = { false, false, false }; // Registra as melhorias recebidas.
-bool inventarioAberto = false;                          // Controla a janela de melhorias.
-int vidaMaxima = 100;                                   // Vida máxima inicial do robô.
-int vidaAtual = 100;                                    // Vida atual do robô.
-int danoAtaque = 1;                                     // Dano inicial de cada disparo.
-float alcanceAtaque = 420.0f;                           // Distância máxima inicial dos disparos.
+ALLEGRO_BITMAP* mapasApagados[3];                       // Guarda as imagens dos circuitos apagados.
+ALLEGRO_BITMAP* mapasCompletos[3];                      // Guarda as imagens dos circuitos completos.
+ALLEGRO_BITMAP* portas[4];                              // Guarda as imagens das quatro portas.
 
 Alvo alvos[3][MAX_ALVOS];                               // Guarda os pontos corretos dos três circuitos.
 
@@ -87,71 +81,40 @@ ALLEGRO_BITMAP* carregarImagem(const char* nome) {      // Procura a imagem nas 
 
 
 // ======================================================
-// CARREGAMENTO REDUZIDO (ECONOMIA DE RAM)
-// ======================================================
-
-// Carrega a imagem, recorta/reduz para o tamanho final de uso e libera o original gigante.
-ALLEGRO_BITMAP* carregarReduzida(const char* nome, int sx, int sy, int sw, int sh, int dw, int dh) {
-    int flagsAntigas = al_get_new_bitmap_flags();       // Guarda as flags atuais para restaurar depois.
-    al_set_new_bitmap_flags(ALLEGRO_MIN_LINEAR | ALLEGRO_MAG_LINEAR | ALLEGRO_MIPMAP); // Origem com boa qualidade ao reduzir.
-    ALLEGRO_BITMAP* orig = carregarImagem(nome);        // Carrega a imagem original (grande).
-    al_set_new_bitmap_flags(ALLEGRO_NO_PRESERVE_TEXTURE | ALLEGRO_MIN_LINEAR | ALLEGRO_MAG_LINEAR); // Destino sem cópia de backup na RAM.
-    ALLEGRO_BITMAP* dest = orig ? al_create_bitmap(dw, dh) : NULL; // Cria o bitmap final já no tamanho de uso.
-    al_set_new_bitmap_flags(flagsAntigas);              // Restaura as flags.
-    if (!orig || !dest) {                               // Verifica falhas.
-        if (orig) al_destroy_bitmap(orig);              // Libera a origem se o destino falhou.
-        return NULL;                                    // Informa a falha.
-    }                                                   // Finaliza a verificação.
-
-    if (sw <= 0) sw = al_get_bitmap_width(orig);        // 0 = usa a largura inteira da imagem.
-    if (sh <= 0) sh = al_get_bitmap_height(orig);       // 0 = usa a altura inteira da imagem.
-
-    ALLEGRO_BITMAP* alvoAnterior = al_get_target_bitmap(); // Guarda o alvo de desenho atual.
-    al_set_target_bitmap(dest);                         // Desenha dentro do bitmap final.
-    al_clear_to_color(al_map_rgba(0, 0, 0, 0));         // Começa totalmente transparente.
-    al_set_blender(ALLEGRO_ADD, ALLEGRO_ONE, ALLEGRO_ZERO); // Copia o pixel exato, preservando a transparência.
-    al_draw_scaled_bitmap(orig, (float)sx, (float)sy, (float)sw, (float)sh, 0, 0, (float)dw, (float)dh, 0); // Recorta e reduz.
-    al_set_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA); // Restaura o blender padrão.
-    al_set_target_bitmap(alvoAnterior);                 // Volta ao alvo anterior.
-
-    al_destroy_bitmap(orig);                            // Libera a imagem gigante.
-    return dest;                                        // Retorna o bitmap pequeno.
-}                                                       // Finaliza o carregamento reduzido.
-
-
-// ======================================================
 // CARREGAMENTO DAS IMAGENS
 // ======================================================
 
-bool carregarImagens() {
-    const char* nomesApagados[3] = { "subtrador_apagado.png", "multiplicador_apagado.png", "divisor_apagado.png" };
-    const char* nomesCompletos[3] = { "subtrador_completo.png", "multiplicador_completo.png", "divisor_completo.png" };
-    const char* nomesPortas[4] = { "porta_and.png", "porta_or.png", "porta_xor.png", "porta_not.png" };
+bool carregarImagens() {                                // Carrega todas as imagens necessárias.
 
-    const int sx[4] = { 280, 185, 144, 1107 };
-    const int sy[4] = { 320, 185, 148, 1161 };
-    const int sw[4] = { 420, 115, 96, 324 };
-    const int sh[4] = { 380, 140, 112, 459 };
+    mapasApagados[SUBTRATOR] = carregarImagem("subtrador_apagado.png"); // Carrega o subtrator apagado.
+    mapasApagados[MULTIPLICADOR] = carregarImagem("multiplicador_apagado.png"); // Carrega o multiplicador apagado.
+    mapasApagados[DIVISOR] = carregarImagem("divisor_apagado.png"); // Carrega o divisor apagado.
 
-    for (int i = 0; i < 3; i++) {
-        mapasApagados[i] = carregarReduzida(nomesApagados[i], 0, 0, 0, 0, MAPA_LARGURA - 4, MAPA_ALTURA - 4);
-        mapasCompletos[i] = carregarReduzida(nomesCompletos[i], 0, 0, 0, 0, MAPA_LARGURA - 4, MAPA_ALTURA - 4);
-        if (!mapasApagados[i] || !mapasCompletos[i]) {
-            printf("Erro ao carregar imagem de circuito!\n");
-            return false;
-        }
-    }
+    mapasCompletos[SUBTRATOR] = carregarImagem("subtrador_completo.png"); // Carrega o subtrator completo.
+    mapasCompletos[MULTIPLICADOR] = carregarImagem("multiplicador_completo.png"); // Carrega o multiplicador completo.
+    mapasCompletos[DIVISOR] = carregarImagem("divisor_completo.png"); // Carrega o divisor completo.
 
-    for (int i = 0; i < 4; i++) {
-        portas[i] = carregarReduzida(nomesPortas[i], sx[i], sy[i], sw[i], sh[i], 65, 75);
-        if (!portas[i]) {
-            printf("Erro ao carregar imagem de porta!\n");
-            return false;
-        }
-    }
+    portas[AND] = carregarImagem("porta_and.png");       // Carrega a imagem da porta AND.
+    portas[OR] = carregarImagem("porta_or.png");         // Carrega a imagem da porta OR.
+    portas[XOR] = carregarImagem("porta_xor.png");       // Carrega a imagem da porta XOR.
+    portas[NOT] = carregarImagem("porta_not.png");       // Carrega a imagem da porta NOT.
 
-    return true;
-}
+    for (int i = 0; i < 3; i++) {                       // Percorre os circuitos.
+        if (!mapasApagados[i] || !mapasCompletos[i]) {   // Verifica se alguma imagem de circuito falhou.
+            printf("Erro ao carregar imagem de circuito!\n"); // Informa o erro.
+            return false;                               // Interrompe o carregamento.
+        }                                               // Finaliza a verificação.
+    }                                                   // Finaliza o laço dos circuitos.
+
+    for (int i = 0; i < 4; i++) {                       // Percorre as portas.
+        if (!portas[i]) {                               // Verifica se alguma porta falhou.
+            printf("Erro ao carregar imagem de porta!\n"); // Informa o erro.
+            return false;                               // Interrompe o carregamento.
+        }                                               // Finaliza a verificação.
+    }                                                   // Finaliza o laço das portas.
+
+    return true;                                        // Confirma que todas as imagens foram carregadas.
+}                                                       // Finaliza a função de carregamento.
 
 
 // ======================================================
@@ -165,12 +128,10 @@ bool carregarImagens() {
 
 ALLEGRO_BITMAP* sprPergaminho = NULL;                   // Guarda o sprite do pergaminho.
 bool pergaminhoColetado[3] = { false, false, false };   // Registra quais pergaminhos já foram achados.
-const float PERG_X[3] = { 690, 760, 350 };              // Posição horizontal do pergaminho em cada fase.
-const float PERG_ELEVACAO[3] = { 320, 0, 0 };           // O primeiro pergaminho fica sobre a última plataforma.
+const float PERG_X[3] = { 690, 760, 760 };              // Posição horizontal do pergaminho em cada fase.
+const float PERG_ELEVACAO[3] = { 210, 0, 0 };           // Altura acima do chão (fase 1: topo da escada de plataformas).
 int pergaminhoAviso = -1;                               // Pergaminho exibido no aviso da tela do jogo.
 double tempoAvisoPergaminho = 0;                        // Momento em que o aviso desaparece.
-
-void aplicarMelhoria(int melhoria);                     // Declara a função que aplica a melhoria do pergaminho.
 
 const char* nomeCircuito(int circuito) {                // Retorna o nome do circuito.
     const char* nomes[3] = { "SUBTRATOR", "MULTIPLICADOR", "DIVISOR" }; // Define os nomes.
@@ -183,17 +144,16 @@ int dialogoFase = -1;                                   // Guarda de qual pergam
 int dialogoFala = 0;                                    // Guarda a fala atual.
 #define TOTAL_FALAS 3                                   // Quantidade de falas por pergaminho.
 
-const char* FALAS_PERGAMINHO[3][TOTAL_FALAS] = {
-    { "Encontrei o primeiro pergaminho!", "Minha vida maxima aumentou em 40 pontos.", "A primeira melhoria ja esta ativa!" },
-    { "Encontrei o segundo pergaminho!", "Meu ataque agora causa mais dano.", "As barreiras serao destruidas mais rapido!" },
-    { "Encontrei o terceiro pergaminho!", "Meus disparos agora alcancam mais longe.", "Todas as tres melhorias foram desbloqueadas!" }
+const char* FALAS_PERGAMINHO[3][TOTAL_FALAS] = {        // Define as falas do robô para cada pergaminho.
+    { "Isto... sao as escrituras do meu pai!", "Ele as deixou escritas para que eu pudesse ser finalizado.", "Vou decifra-las na mesa de circuitos (botao CIRCUITOS)." },
+    { "Outra escritura do meu pai... eu a reconheco.", "Cada pagina completa mais uma parte de mim.", "A mesa de circuitos vai revelar o que ela guarda." },
+    { "A ultima escritura do meu pai!", "Com ela, finalmente poderei ser finalizado por completo.", "Preciso decifra-la na mesa de circuitos." }
 };
 
 void coletarPergaminho(int fase) {                      // Registra a coleta e abre o diálogo do robô.
     if (fase < 0 || fase >= 3) return;                  // Impede índice inválido.
     if (pergaminhoColetado[fase]) return;               // Evita coletar duas vezes.
     pergaminhoColetado[fase] = true;                    // Marca o pergaminho como coletado.
-    aplicarMelhoria(fase);                              // Aplica automaticamente a melhoria deste pergaminho.
     dialogoAtivo = true;                                // Abre o diálogo.
     dialogoFase = fase;                                 // Guarda qual pergaminho foi achado.
     dialogoFala = 0;                                    // Começa pela primeira fala.
@@ -209,35 +169,6 @@ void avancarDialogo() {                                 // Passa para a próxima
     }                                                   // Finaliza a verificação.
 }                                                       // Finaliza o avanço.
 
-
-// ======================================================
-// SISTEMA SIMPLES DE MELHORIAS
-// ======================================================
-
-void aplicarMelhoria(int melhoria) {
-    if (melhoria < 0 || melhoria >= 3) return;
-    if (melhoriasDesbloqueadas[melhoria]) return;
-
-    melhoriasDesbloqueadas[melhoria] = true;
-
-    if (melhoria == 0) {
-        vidaMaxima += 40;
-        vidaAtual += 40;
-        if (vidaAtual > vidaMaxima) vidaAtual = vidaMaxima;
-    }
-    else if (melhoria == 1) {
-        danoAtaque += 1;
-    }
-    else {
-        alcanceAtaque += 250.0f;
-    }
-}
-
-ALLEGRO_COLOR corMelhoria(int melhoria) {
-    if (melhoria == 0) return al_map_rgb(235, 80, 100);
-    if (melhoria == 1) return al_map_rgb(255, 190, 55);
-    return al_map_rgb(60, 190, 255);
-}
 
 // ======================================================
 // CADASTRO DAS POSIÇÕES CORRETAS
@@ -369,13 +300,19 @@ void mostrarMensagem(const char* texto) {               // Exibe uma mensagem te
 // DESENHO DAS PORTAS
 // ======================================================
 
-void desenharPorta(int tipo, float x, float y, float largura, float altura) { // Desenha uma porta (o recorte já foi feito no carregamento).
+void desenharPorta(int tipo, float x, float y, float largura, float altura) { // Desenha uma porta recortando a transparência.
 
-    al_draw_scaled_bitmap(                              // Desenha a imagem já recortada e redimensionada.
+    int sx[4] = { 280, 185, 144, 1107 };                  // Define o início horizontal do recorte de cada imagem.
+    int sy[4] = { 320, 185, 148, 1161 };                  // Define o início vertical do recorte de cada imagem.
+    int sw[4] = { 420, 115, 96, 324 };                    // Define a largura do recorte de cada imagem.
+    int sh[4] = { 380, 140, 112, 459 };                   // Define a altura do recorte de cada imagem.
+
+    al_draw_scaled_bitmap(                              // Desenha a imagem recortada e redimensionada.
         portas[tipo],                                   // Seleciona a imagem da porta.
-        0, 0,                                           // Início do recorte (imagem inteira).
-        al_get_bitmap_width(portas[tipo]),              // Largura da imagem.
-        al_get_bitmap_height(portas[tipo]),             // Altura da imagem.
+        sx[tipo],                                       // Define o início horizontal do recorte.
+        sy[tipo],                                       // Define o início vertical do recorte.
+        sw[tipo],                                       // Define a largura original do recorte.
+        sh[tipo],                                       // Define a altura original do recorte.
         x - largura / 2,                                // Centraliza a porta horizontalmente.
         y - altura / 2,                                 // Centraliza a porta verticalmente.
         largura,                                        // Define a largura final da porta.
@@ -391,14 +328,11 @@ void desenharPorta(int tipo, float x, float y, float largura, float altura) { //
 
 void desenharInterface() {                              // Desenha os elementos fixos da tela.
 
-    al_clear_to_color(al_map_rgb(0, 0, 0));
+    al_clear_to_color(al_map_rgb(0, 0, 0));              // Pinta o fundo de preto.
 
     al_draw_text(fonte, al_map_rgb(255, 255, 255), 7, 2, 0, "Tela de Circuitos"); // Desenha o título.
 
     al_draw_line(0, 5, 960, 5, al_map_rgb(0, 150, 255), 2); // Desenha a linha azul superior.
-    al_draw_filled_rounded_rectangle(640, 12, 780, 42, 7, 7, al_map_rgb(15, 65, 95)); // Desenha o botão de melhorias.
-    al_draw_rounded_rectangle(640, 12, 780, 42, 7, 7, al_map_rgb(0, 190, 255), 2); // Destaca a borda do botão de melhorias.
-    al_draw_text(fonte, al_map_rgb(255, 255, 255), 710, 21, ALLEGRO_ALIGN_CENTRE, "MELHORIAS"); // Escreve o nome do botão.
     al_draw_filled_rounded_rectangle(790, 12, 948, 42, 7, 7, al_map_rgb(15, 65, 95)); // Desenha o botão de retorno ao jogo.
     al_draw_rounded_rectangle(790, 12, 948, 42, 7, 7, al_map_rgb(0, 190, 255), 2); // Destaca a borda do botão de retorno.
     al_draw_text(fonte, al_map_rgb(255, 255, 255), 869, 21, ALLEGRO_ALIGN_CENTRE, "VOLTAR AO JOGO"); // Escreve o texto do botão de retorno.
@@ -574,92 +508,6 @@ void desenharPopup() {                                  // Desenha as mensagens 
 
 
 // ======================================================
-// JANELA DO INVENTARIO DE MELHORIAS
-// ======================================================
-
-void desenharInventario() {
-    const float centros[3] = { 265, 480, 695 };
-    const char* titulos[3] = { "VIDA", "DANO", "ALCANCE" };
-
-    al_draw_filled_rectangle(0, 0, LARGURA_TELA, ALTURA_TELA, al_map_rgba(0, 0, 0, 190));
-    al_draw_filled_rounded_rectangle(130, 85, 830, 520, 14, 14, al_map_rgb(22, 30, 43));
-    al_draw_rounded_rectangle(130, 85, 830, 520, 14, 14, al_map_rgb(0, 190, 255), 3);
-    al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 105, ALLEGRO_ALIGN_CENTRE, "MELHORIAS DO ROBO");
-
-    for (int i = 0; i < 3; i++) {
-        bool liberada = melhoriasDesbloqueadas[i];
-        ALLEGRO_COLOR fundo = liberada ? al_map_rgb(35, 75, 65) : al_map_rgb(48, 48, 55);
-        ALLEGRO_COLOR borda = liberada ? al_map_rgb(70, 255, 150) : al_map_rgb(105, 105, 115);
-        ALLEGRO_COLOR cor = corMelhoria(i);
-
-        al_draw_filled_rounded_rectangle(centros[i] - 95, 155, centros[i] + 95, 435, 10, 10, fundo);
-        al_draw_rounded_rectangle(centros[i] - 95, 155, centros[i] + 95, 435, 10, 10, borda, 2);
-        al_draw_filled_circle(centros[i], 225, 42, al_map_rgba(255, 255, 255, 18));
-        al_draw_circle(centros[i], 225, 36, cor, 4);
-
-        if (i == 0) {
-            al_draw_filled_circle(centros[i] - 12, 218, 13, cor);
-            al_draw_filled_circle(centros[i] + 12, 218, 13, cor);
-            al_draw_filled_triangle(centros[i] - 25, 221, centros[i] + 25, 221, centros[i], 250, cor);
-        }
-        else if (i == 1) {
-            al_draw_line(centros[i] - 18, 240, centros[i] + 15, 205, cor, 8);
-            al_draw_line(centros[i] - 22, 232, centros[i] - 5, 249, cor, 5);
-            al_draw_line(centros[i] + 7, 205, centros[i] + 22, 220, cor, 5);
-        }
-        else {
-            al_draw_line(centros[i] - 25, 225, centros[i] + 20, 225, cor, 7);
-            al_draw_filled_triangle(centros[i] + 5, 204, centros[i] + 28, 225, centros[i] + 5, 246, cor);
-        }
-
-        al_draw_text(fonte, al_map_rgb(255, 255, 255), centros[i], 285, ALLEGRO_ALIGN_CENTRE, titulos[i]);
-        al_draw_text(fonte, cor, centros[i], 310, ALLEGRO_ALIGN_CENTRE, liberada ? "DESBLOQUEADA" : "BLOQUEADA");
-
-        if (i == 0) {
-            char valor[48];
-            snprintf(valor, sizeof(valor), "VIDA MAXIMA: %d", vidaMaxima);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 345, ALLEGRO_ALIGN_CENTRE, valor);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 370, ALLEGRO_ALIGN_CENTRE, "+40 PONTOS DE VIDA");
-        }
-        else if (i == 1) {
-            char valor[48];
-            snprintf(valor, sizeof(valor), "DANO ATUAL: %d", danoAtaque);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 345, ALLEGRO_ALIGN_CENTRE, valor);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 370, ALLEGRO_ALIGN_CENTRE, "+1 DE DANO");
-        }
-        else {
-            char valor[48];
-            snprintf(valor, sizeof(valor), "ALCANCE: %.0f PX", alcanceAtaque);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 345, ALLEGRO_ALIGN_CENTRE, valor);
-            al_draw_text(fonte, al_map_rgb(215, 220, 230), centros[i], 370, ALLEGRO_ALIGN_CENTRE, "+250 PIXELS");
-        }
-
-        al_draw_text(fonte, al_map_rgb(175, 180, 190), centros[i], 405, ALLEGRO_ALIGN_CENTRE,
-            liberada ? "Melhoria ativa" : "Encontre o pergaminho");
-    }
-
-    al_draw_filled_rounded_rectangle(420, 465, 540, 495, 6, 6, al_map_rgb(0, 105, 155));
-    al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 473, ALLEGRO_ALIGN_CENTRE, "FECHAR");
-}
-
-void tratarCliqueSobreposicao(float x, float y) {
-    if (!inventarioAberto) {
-        if (x >= 640 && x <= 780 && y >= 12 && y <= 42) {
-            inventarioAberto = true;
-            arrastando = false;
-            portaArrastada = -1;
-        }
-        return;
-    }
-
-    if ((x >= 400 && x <= 560 && y >= 455 && y <= 505) ||
-        x < 130 || x > 830 || y < 85 || y > 520) {
-        inventarioAberto = false;
-    }
-}
-
-
-// ======================================================
 // SELEÇÃO DOS MAPAS
 // ======================================================
 
@@ -796,12 +644,12 @@ void validarPosicao() {                                 // Verifica se a porta f
 void limparImagens() {                                  // Libera a memória das imagens.
 
     for (int i = 0; i < 3; i++) {                       // Percorre os mapas.
-        if (mapasApagados[i]) al_destroy_bitmap(mapasApagados[i]);
-        if (mapasCompletos[i]) al_destroy_bitmap(mapasCompletos[i]);
+        if (mapasApagados[i]) al_destroy_bitmap(mapasApagados[i]); // Libera a imagem apagada.
+        if (mapasCompletos[i]) al_destroy_bitmap(mapasCompletos[i]); // Libera a imagem completa.
     }                                                   // Finaliza o laço.
 
     for (int i = 0; i < 4; i++) {                       // Percorre as portas.
-        if (portas[i]) al_destroy_bitmap(portas[i]);
+        if (portas[i]) al_destroy_bitmap(portas[i]);     // Libera a imagem da porta.
     }                                                   // Finaliza o laço.
 
 }                                                       // Finaliza a função.
@@ -815,7 +663,7 @@ typedef enum { TELA_JOGO, TELA_CIRCUITOS } EstadoTela; // Define as duas telas c
 EstadoTela telaAtual = TELA_JOGO; // Inicia o jogo na tela principal.
 
 // ======================================================
-// CONSTANTES E SPRITES DO ROBO DO JOGO PRINCIPAL
+// CONSTANTES DO ROBO DO JOGO PRINCIPAL
 // ======================================================
 #define FPS 60 // Define a taxa de atualização do jogo.
 #define ALTURA_CHAO 100 // Define a altura reservada ao chão.
@@ -823,94 +671,151 @@ EstadoTela telaAtual = TELA_JOGO; // Inicia o jogo na tela principal.
 #define VELOCIDADE 5 // Define a velocidade horizontal do robô.
 #define GRAVIDADE 0.8f // Define a aceleração vertical.
 #define FORCA_PULO -15.0f // Define a força inicial do pulo.
-#define ROBO_LARG 12 // Define a largura original do sprite.
-#define ROBO_ALT 14 // Define a altura original do sprite.
-#define FX_LARG 6 // Define a largura original do efeito de ataque.
-#define FX_ALT 8 // Define a altura original do efeito de ataque.
-#define ESCALA 4 // Define o fator de ampliação dos sprites.
-#define LARG_PX (ROBO_LARG * ESCALA) // Calcula a largura real do robô.
-#define ALT_PX (ROBO_ALT * ESCALA) // Calcula a altura real do robô.
+#define LARG_PX 56 // Largura da caixa de colisão do robô na tela (em pixels).
+#define ALT_PX 84 // Altura do robô na tela (em pixels). Os sprites são ajustados a esta altura.
 #define VEL_ANIMACAO 8 // Define o intervalo de troca dos frames de caminhada.
 #define TEMPO_PREPARO 12 // Define o tempo de preparação do ataque.
 #define DURACAO_ATAQUE 24 // Define a duração total do ataque.
+#define TEMPO_POUSO 8 // Define por quantos frames o sprite de aterrissagem aparece.
+#define VEL_PULO_SUBINDO -9.0f // Abaixo disso (subindo rápido) usa o sprite pulo_1.
+#define VEL_PULO_APICE 3.0f // Abaixo disso usa o pulo_2; acima disso (caindo) usa o pulo_3.
 
-#define CABECA \
-    ".....r......", \
-    "..oooooooo..", \
-    "..oggggggo..", \
-    "..ogcggcgo..", \
-    "..oggggggo..", \
-    "..oooooooo.." // Reutiliza o desenho da cabeça nos sprites do robô.
+// ======================================================
+// SPRITES DO ROBO (CARREGADOS DE ARQUIVOS PNG EM ARRAY)
+// ======================================================
+typedef enum {                                          // Índice de cada sprite dentro do array.
+    ROBO_PARADO,                                        // Robô parado (lado.png).
+    ROBO_ANDAR_A,                                       // Caminhada: perna direita.
+    ROBO_ANDAR_B,                                       // Caminhada: perna esquerda.
+    ROBO_PULO_1,                                        // Pulo: impulso, subindo rápido (opcional).
+    ROBO_PULO_2,                                        // Pulo: fim da subida / topo (opcional).
+    ROBO_PULO_3,                                        // Pulo: caindo (opcional).
+    ROBO_PULO_4,                                        // Aterrissagem com poeira (opcional).
+    ROBO_ATAQUE_1,                                      // Preparação do ataque (opcional).
+    ROBO_ATAQUE_2,                                      // Golpe do ataque (opcional).
+    ROBO_EFEITO,                                        // Onda de energia do golpe básico (opcional).
+    ROBO_TOTAL                                          // Quantidade total de sprites (mantenha sempre por último).
+} SpriteRobo;                                           // Finaliza o enum.
 
-const char* FRAME_PARADO[ROBO_ALT] = { CABECA, ".ooggggggoo.", "ogoggwwggogo", "ogoggccggogo", "ogoggggggogo", "oo.oooooo.oo", "..ogo..ogo..", "..ogo..ogo..", ".oooo..oooo." }; // Define o sprite parado.
-const char* FRAME_ANDAR_A[ROBO_ALT] = { CABECA, ".ooggggggoo.", "ogoggwwggogo", "ogoggccggogo", "ogoggggggogo", "oo.oooooo.oo", ".ogo....ogo.", ".ogo....ogo.", "oooo....oooo" }; // Define o primeiro frame de caminhada.
-const char* FRAME_ANDAR_B[ROBO_ALT] = { CABECA, ".ooggggggoo.", "ogoggwwggogo", "ogoggccggogo", "ogoggggggogo", "oo.oooooo.oo", "...ogoogo...", "...ogoogo...", "..oooooooo.." }; // Define o segundo frame de caminhada.
-const char* FRAME_ANDAR_C[ROBO_ALT] = { CABECA, ".ooggggggoo.", "ogoggwwggogo", "ogoggccggogo", "ogoggggggogo", "oo.oooooo.oo", "..ogo..ogo..", "..ogo...o...", "..ooo......." }; // Define o terceiro frame de caminhada.
-const char* FRAME_PULO[ROBO_ALT] = { ".....r......", "..oooooooo..", "..oggggggo..", "..ogcggcgo..", "ogoggggggogo", "ogoooooooogo", ".ooggggggoo.", "..oggwwggo..", "..oggccggo..", "..oggggggo..", "..oooooooo..", "..ogo..ogo..", "..ooo..ooo..", "............" }; // Define o sprite de pulo.
-const char* FRAME_ATAQUE_1[ROBO_ALT] = { CABECA, ".ooggggggoo.", "ogoggwwggogy", "ogoggccggoyy", "ogoggggggogy", "oo.oooooo.oo", "..ogo..ogo..", "..ogo..ogo..", ".oooo..oooo." }; // Define o frame de preparação do ataque.
-const char* FRAME_ATAQUE_2[ROBO_ALT] = { CABECA, ".ooggggggooo", "ogoggwwgggyy", "ogoggccggooo", "ogoggggggo..", "oo.oooooo...", ".ogo....ogo.", ".ogo....ogo.", "oooo....oooo" }; // Define o frame do golpe.
-const char* FRAME_EFEITO[FX_ALT] = { "y.....", "yy....", "wyy...", "wwyy..", "wwyy..", "wyy...", "yy....", "y....." }; // Define o efeito visual do ataque.
+#define ROBO_OBRIGATORIOS 3                             // Os 3 primeiros sprites precisam existir; os demais são opcionais.
+
+ALLEGRO_BITMAP* sprRobo[ROBO_TOTAL];                    // Array com todos os sprites do robô.
+bool sprRoboCompartilhado[ROBO_TOTAL];                  // Indica sprites que usam a imagem de outro (para não liberar duas vezes).
+
+const char* ARQUIVOS_ROBO[ROBO_TOTAL] = {               // Nome do arquivo de cada sprite (mesma ordem do enum).
+    "lado.png",                                         // Robô parado.
+    "robo_andando_perna_direita.png",                   // Caminhada A.
+    "robo_andando_perna_esquerda.png",                  // Caminhada B.
+    "pulo_1.png",                                       // Pulo 1 (opcional: sem o arquivo usa o robô parado).
+    "pulo_2.png",                                       // Pulo 2 (opcional).
+    "pulo_3.png",                                       // Pulo 3 (opcional).
+    "pulo_4.png",                                       // Aterrissagem (opcional).
+    "robo_ataque_1.png",                                // Ataque 1 (opcional: sem o arquivo usa o robô parado).
+    "robo_ataque_2.png",                                // Ataque 2 (opcional: sem o arquivo usa o robô parado).
+    "robo_efeito.png"                                   // Efeito do golpe (opcional: sem o arquivo desenha um arco amarelo).
+};                                                      // Finaliza a lista de arquivos.
+
+const float ALTURA_ROBO[ROBO_TOTAL] = {                 // Altura (em pixels) de cada sprite na tela, na mesma ordem do enum.
+    ALT_PX,                                             // Parado.
+    ALT_PX,                                             // Caminhada A.
+    ALT_PX,                                             // Caminhada B.
+    74,                                                 // Pulo 1 (pose mais compacta, então é mais baixo).
+    64,                                                 // Pulo 2.
+    68,                                                 // Pulo 3.
+    71,                                                 // Aterrissagem (inclui a poeira).
+    ALT_PX,                                             // Ataque 1.
+    ALT_PX,                                             // Ataque 2.
+    ALT_PX                                              // Efeito (não usa esta altura).
+};                                                      // Finaliza a tabela de alturas.
+
+ALLEGRO_BITMAP* recortarTransparencia(ALLEGRO_BITMAP* origem) { // Remove a margem transparente em volta do desenho.
+    int w = al_get_bitmap_width(origem);                // Largura da imagem original.
+    int h = al_get_bitmap_height(origem);               // Altura da imagem original.
+    int minX = w, minY = h, maxX = -1, maxY = -1;       // Limites da área desenhada.
+    if (!al_lock_bitmap(origem, ALLEGRO_PIXEL_FORMAT_ANY, ALLEGRO_LOCK_READONLY)) return origem; // Se não der para ler, mantém a imagem.
+    for (int py = 0; py < h; py++) {                    // Percorre as linhas.
+        for (int px = 0; px < w; px++) {                // Percorre as colunas.
+            unsigned char r, g, b, a;                   // Componentes do pixel.
+            al_unmap_rgba(al_get_pixel(origem, px, py), &r, &g, &b, &a); // Lê o pixel.
+            if (a > 10) {                               // Considera pixel visível.
+                if (px < minX) minX = px;               // Atualiza o limite esquerdo.
+                if (px > maxX) maxX = px;               // Atualiza o limite direito.
+                if (py < minY) minY = py;               // Atualiza o limite superior.
+                if (py > maxY) maxY = py;               // Atualiza o limite inferior.
+            }                                           // Finaliza a verificação.
+        }                                               // Finaliza a linha.
+    }                                                   // Finaliza a leitura.
+    al_unlock_bitmap(origem);                           // Libera a leitura.
+    if (maxX < 0) return origem;                        // Imagem totalmente transparente: não recorta.
+    int nw = maxX - minX + 1;                           // Largura recortada.
+    int nh = maxY - minY + 1;                           // Altura recortada.
+    ALLEGRO_BITMAP* novo = al_create_bitmap(nw, nh);    // Cria a imagem recortada.
+    if (!novo) return origem;                           // Se falhar, mantém a original.
+    ALLEGRO_BITMAP* alvoAnterior = al_get_target_bitmap(); // Guarda onde estava desenhando.
+    al_set_target_bitmap(novo);                         // Desenha dentro da nova imagem.
+    al_clear_to_color(al_map_rgba(0, 0, 0, 0));         // Começa transparente.
+    al_set_blender(ALLEGRO_ADD, ALLEGRO_ONE, ALLEGRO_ZERO); // Copia os pixels sem misturar.
+    al_draw_bitmap_region(origem, minX, minY, nw, nh, 0, 0, 0); // Copia só a área útil.
+    al_set_separate_blender(ALLEGRO_ADD, ALLEGRO_ALPHA, ALLEGRO_INVERSE_ALPHA, ALLEGRO_ADD, ALLEGRO_ONE, ALLEGRO_INVERSE_ALPHA); // Restaura a mistura padrão.
+    al_set_target_bitmap(alvoAnterior);                 // Volta ao destino anterior.
+    al_destroy_bitmap(origem);                          // Libera a imagem grande.
+    return novo;                                        // Retorna a imagem recortada.
+}                                                       // Finaliza o recorte.
+
+bool carregarSpritesRobo() {                            // Carrega todos os sprites do robô.
+    for (int i = 0; i < ROBO_TOTAL; i++) {              // Percorre o array de sprites.
+        sprRoboCompartilhado[i] = false;                // Começa como imagem própria.
+        sprRobo[i] = carregarImagem(ARQUIVOS_ROBO[i]);  // Carrega o arquivo correspondente.
+        if (sprRobo[i]) {                               // Se carregou...
+            sprRobo[i] = recortarTransparencia(sprRobo[i]); // ...remove a margem transparente.
+        }
+        else if (i < ROBO_OBRIGATORIOS) {               // Falhou em um sprite obrigatório.
+            printf("Erro ao carregar %s\n", ARQUIVOS_ROBO[i]); // Informa qual arquivo falhou.
+            return false;                               // Interrompe o carregamento.
+        }
+        else if (i != ROBO_EFEITO) {                    // Sprite opcional ausente: usa o robô parado no lugar.
+            sprRobo[i] = sprRobo[ROBO_PARADO];          // Reaproveita a imagem do robô parado.
+            sprRoboCompartilhado[i] = true;             // Marca para não liberar duas vezes.
+        }                                               // (O efeito ausente fica NULL e é desenhado por código.)
+    }                                                   // Finaliza o laço.
+    return true;                                        // Confirma que os obrigatórios foram carregados.
+}                                                       // Finaliza o carregamento dos sprites.
+
+void limparSpritesRobo() {                              // Libera todos os sprites do robô.
+    for (int i = 0; i < ROBO_TOTAL; i++) {              // Percorre o array de sprites.
+        if (sprRobo[i] && !sprRoboCompartilhado[i]) al_destroy_bitmap(sprRobo[i]); // Libera só as imagens próprias.
+        sprRobo[i] = NULL;                              // Evita uso de ponteiro inválido.
+    }                                                   // Finaliza o laço.
+}                                                       // Finaliza a liberação.
+
+void desenharRobo(ALLEGRO_BITMAP* spr, float altura, float x, float y, bool direita) { // Desenha o robô com a altura fixa, mantendo a proporção.
+    float sw = (float)al_get_bitmap_width(spr);         // Largura da imagem.
+    float sh = (float)al_get_bitmap_height(spr);        // Altura da imagem.
+    float largura = sw * altura / sh;                   // Largura proporcional (evita deformar).
+    float dx = x + LARG_PX / 2.0f - largura / 2.0f;     // Centraliza o desenho na caixa de colisão.
+    float dy = y + ALT_PX - altura;                     // Alinha os pés do sprite com a base da caixa de colisão.
+    al_draw_scaled_bitmap(spr, 0, 0, sw, sh, dx, dy, largura, altura, direita ? 0 : ALLEGRO_FLIP_HORIZONTAL); // Desenha (espelha se olhar para a esquerda).
+}                                                       // Finaliza o desenho do robô.
+
+// O pergaminho continua desenhado por código (matriz de letras). // Mantém o sprite do pergaminho como estava.
 const char* FRAME_PERGAMINHO[PERG_ALT] = { ".oooooooo.", "obbbbbbbbo", ".oppppppo.", ".opoooopo.", ".oppppppo.", ".opoooopo.", ".oppppppo.", ".opoorrpo.", ".oppppppo.", "obbbbbbbbo", ".oooooooo." }; // Define o sprite do pergaminho.
 
 // ======================================================
-// PLATAFORMAS, PAREDES E PROJETEIS
+// PLATAFORMAS
 // ======================================================
 
 #define MAX_PLAT 6                                      // Quantidade máxima de plataformas por fase.
-#define MAX_PROJ 40                                     // Quantidade máxima de projéteis simultâneos.
 #define ALT_PLAT 14                                     // Espessura visual das plataformas.
 
-// Uma plataforma é um apoio no qual o robô pode pousar.
-typedef struct {
-    float x;
-    float y;
-    float w;
-} Plataforma;
+typedef struct {                                        // Cria a estrutura de uma plataforma.
+    float x;                                            // Posição horizontal da borda esquerda.
+    float y;                                            // Posição vertical do topo.
+    float w;                                            // Largura da plataforma.
+} Plataforma;                                           // Finaliza a estrutura.
 
-// Um disparo guarda o dano e a distância que já percorreu.
-typedef struct {
-    float x;
-    float y;
-    float vx;
-    float distanciaPercorrida;
-    int dano;
-    bool ativo;
-} Projetil;
-
-// Fase 1: escada de plataformas com saltos alcançáveis.
-Plataforma plataformas[3][MAX_PLAT] = {
-    { { 190, 740, 140 },{ 390, 650, 140 },{ 590, 560, 180 } },
-    { { 0, 0, 0 } },
-    { { 0, 0, 0 } }
-};
-int qtdPlataformas[3] = { 3, 0, 0 };
-
-// Nas fases 2 e 3, qualquer disparo pode destruir a barreira.
-const float PAREDE_X[3] = { 0, 520, 900 };
-const float PAREDE_LARG[3] = { 0, 24, 30 };
-bool paredeAberta[3] = { true, false, false };
-int vidaParede[3] = { 0, 3, 4 };
-double paredeAbriuEm[3] = { 0, 0, 0 };
-double proximoDanoContato = 0.0;
-
-Projetil projeteis[MAX_PROJ];
-
-void abrirParede(int fase) {                            // Abre a parede da fase.
-    if (fase < 0 || fase >= 3) return;                  // Impede índice inválido.
-    if (paredeAberta[fase]) return;                     // Evita abrir duas vezes.
-    paredeAberta[fase] = true;                          // Marca como aberta.
-    paredeAbriuEm[fase] = al_get_time();                // Guarda o momento da abertura.
-}                                                       // Finaliza a abertura.
-
-void colidirParede(int fase, float* x) {                // Impede o robô de atravessar a parede fechada.
-    if (PAREDE_LARG[fase] <= 0 || paredeAberta[fase]) return; // Sai se não há parede fechada.
-    float px1 = PAREDE_X[fase];                         // Borda esquerda da parede.
-    float px2 = px1 + PAREDE_LARG[fase];                // Borda direita da parede.
-    if (*x + LARG_PX > px1 && *x < px2) {               // Verifica a sobreposição horizontal.
-        if (*x + LARG_PX / 2.0f < (px1 + px2) / 2.0f) *x = px1 - LARG_PX; // Empurra para a esquerda.
-        else *x = px2;                                  // Empurra para a direita.
-    }                                                   // Finaliza a verificação.
-}                                                       // Finaliza a colisão.
+// Fase 1: escada de plataformas até o pergaminho (só precisa de pulos).
+Plataforma plataformas[3][MAX_PLAT] = { { { 300, 430, 120 },{ 470, 360, 120 },{ 640, 290, 150 } },{ { 0, 0, 0 } },{ { 0, 0, 0 } } }; // Plataformas por fase.
+int qtdPlataformas[3] = { 3, 0, 0 };                    // Quantidade de plataformas por fase.
 
 void colidirPlataformas(int fase, float* y, float* velY, bool* noChao, float x, float pesAntes) { // Pousa o robô sobre plataformas.
     for (int i = 0; i < qtdPlataformas[fase]; i++) {    // Percorre as plataformas da fase.
@@ -924,60 +829,6 @@ void colidirPlataformas(int fase, float* y, float* velY, bool* noChao, float x, 
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza a colisão com plataformas.
 
-void limparProjeteis() {
-    for (int i = 0; i < MAX_PROJ; i++) projeteis[i].ativo = false;
-}
-
-void criarProjetil(float x, float y, float vx, int dano) {
-    for (int i = 0; i < MAX_PROJ; i++) {
-        if (!projeteis[i].ativo) {
-            projeteis[i].x = x;
-            projeteis[i].y = y;
-            projeteis[i].vx = vx;
-            projeteis[i].distanciaPercorrida = 0.0f;
-            projeteis[i].dano = dano;
-            projeteis[i].ativo = true;
-            return;
-        }
-    }
-}
-
-void dispararAtaque(float x, float y, bool direita) {
-    const float velocidadeProjetil = 11.0f;
-    float direcao = direita ? 1.0f : -1.0f;
-    criarProjetil(x, y, velocidadeProjetil * direcao, danoAtaque);
-}
-
-void atualizarProjeteis(int fase) {
-    for (int i = 0; i < MAX_PROJ; i++) {
-        Projetil* p = &projeteis[i];
-        if (!p->ativo) continue;
-
-        p->x += p->vx;
-        p->distanciaPercorrida += fabsf(p->vx);
-
-        if (p->distanciaPercorrida >= alcanceAtaque ||
-            p->x < -20 || p->x > LARGURA_TELA + 20) {
-            p->ativo = false;
-            continue;
-        }
-
-        if (PAREDE_LARG[fase] > 0 && !paredeAberta[fase]) {
-            float paredeEsquerda = PAREDE_X[fase];
-            float paredeDireita = paredeEsquerda + PAREDE_LARG[fase];
-
-            if (p->x + 6 >= paredeEsquerda && p->x - 6 <= paredeDireita) {
-                vidaParede[fase] -= p->dano;
-                p->ativo = false;
-
-                if (vidaParede[fase] <= 0) {
-                    abrirParede(fase);
-                }
-            }
-        }
-    }
-}
-
 void desenharPlataformas(int fase) {                    // Desenha as plataformas da fase.
     for (int i = 0; i < qtdPlataformas[fase]; i++) {    // Percorre as plataformas.
         Plataforma* pl = &plataformas[fase][i];         // Obtém a plataforma atual.
@@ -986,52 +837,6 @@ void desenharPlataformas(int fase) {                    // Desenha as plataforma
         al_draw_rectangle(pl->x, pl->y, pl->x + pl->w, pl->y + ALT_PLAT, al_map_rgb(20, 22, 35), 2); // Desenha o contorno.
     }                                                   // Finaliza o laço.
 }                                                       // Finaliza o desenho.
-
-void desenharParede(int fase) {
-    if (PAREDE_LARG[fase] <= 0) return;
-
-    double agora = al_get_time();
-    float x1 = PAREDE_X[fase];
-    float x2 = x1 + PAREDE_LARG[fase];
-    float base = (float)(ALTURA_TELA - ALTURA_CHAO);
-    float alpha = 1.0f;
-
-    if (paredeAberta[fase]) {
-        alpha = 1.0f - (float)(agora - paredeAbriuEm[fase]);
-        if (alpha <= 0.0f) return;
-    }
-
-    int opacidade = (int)(255.0f * alpha);
-    ALLEGRO_COLOR preenchimento = (fase == 1)
-        ? al_map_rgba(120, 55, 190, (int)(180 * alpha))
-        : al_map_rgba(70, 95, 135, (int)(190 * alpha));
-    ALLEGRO_COLOR contorno = (fase == 1)
-        ? al_map_rgba(210, 150, 255, opacidade)
-        : al_map_rgba(160, 210, 255, opacidade);
-
-    al_draw_filled_rectangle(x1, 0, x2, base, preenchimento);
-    al_draw_rectangle(x1, 0, x2, base, contorno, 2);
-
-    for (float yy = 70; yy < base; yy += 90) {
-        al_draw_line(x1, yy, x2, yy, al_map_rgba(25, 30, 45, opacidade), 2);
-    }
-
-    if (!paredeAberta[fase]) {
-        char resistencia[40];
-        snprintf(resistencia, sizeof(resistencia), "RESISTENCIA: %d", vidaParede[fase]);
-        al_draw_filled_rounded_rectangle(x1 - 72, 65, x2 + 72, 94, 6, 6, al_map_rgba(20, 25, 40, 220));
-        al_draw_text(fonte, al_map_rgb(255, 235, 150), (x1 + x2) / 2.0f, 74, ALLEGRO_ALIGN_CENTRE, resistencia);
-    }
-}
-
-void desenharProjeteis() {
-    for (int i = 0; i < MAX_PROJ; i++) {
-        if (!projeteis[i].ativo) continue;
-        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 9, al_map_rgba(255, 220, 100, 65));
-        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 6, al_map_rgb(255, 190, 45));
-        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 3, al_map_rgb(255, 255, 230));
-    }
-}
 
 void desenharDialogo() {                                // Desenha a caixa de diálogo do robô.
     if (!dialogoAtivo || dialogoFase < 0) return;       // Sai quando não há diálogo.
@@ -1045,25 +850,21 @@ void desenharDialogo() {                                // Desenha a caixa de di
     al_draw_text(fonte, al_map_rgb(130, 220, 255), 830, 215, ALLEGRO_ALIGN_RIGHT, "ENTER / CLIQUE PARA CONTINUAR"); // Instrução.
 }                                                       // Finaliza o diálogo.
 
-ALLEGRO_COLOR cor_do_pixel(char letra) { // Converte cada letra do sprite em uma cor do Allegro.
+ALLEGRO_COLOR cor_do_pixel(char letra) { // Converte cada letra do sprite do pergaminho em uma cor do Allegro.
     switch (letra) { // Seleciona a cor conforme o caractere recebido.
     case 'o': return al_map_rgb(15, 15, 25); // Retorna a cor do contorno.
-    case 'g': return al_map_rgb(170, 175, 190); // Retorna a cor metálica.
-    case 'w': return al_map_rgb(235, 240, 250); // Retorna a cor branca.
-    case 'c': return al_map_rgb(0, 230, 255); // Retorna a cor ciano.
     case 'r': return al_map_rgb(230, 50, 50); // Retorna a cor vermelha.
-    case 'y': return al_map_rgb(255, 210, 0); // Retorna a cor amarela.
     case 'p': return al_map_rgb(240, 225, 170); // Retorna a cor do papel.
     case 'b': return al_map_rgb(150, 100, 50); // Retorna a cor do cabo do pergaminho.
     default: return al_map_rgba(0, 0, 0, 0); // Retorna transparência para pixels vazios.
     } // Finaliza a seleção de cores.
 } // Finaliza a conversão de pixels.
 
-ALLEGRO_BITMAP* criar_sprite(const char* linhas[], int larg, int alt) { // Cria um bitmap a partir de uma matriz de caracteres.
+ALLEGRO_BITMAP* criar_sprite(const char* linhas[], int larg, int alt) { // Cria um bitmap a partir de uma matriz de caracteres (usado só no pergaminho).
     ALLEGRO_BITMAP* bmp = al_create_bitmap(larg, alt); // Reserva o bitmap do sprite.
     if (!bmp) return NULL; // Retorna nulo se a criação falhar.
-    al_set_target_bitmap(bmp);
-    al_clear_to_color(al_map_rgba(0, 0, 0, 0));
+    al_set_target_bitmap(bmp); // Direciona os desenhos para o bitmap.
+    al_clear_to_color(al_map_rgba(0, 0, 0, 0)); // Limpa o bitmap com transparência.
     for (int l = 0; l < alt; l++) { // Percorre as linhas do desenho.
         for (int c = 0; c < larg; c++) { // Percorre as colunas do desenho.
             al_put_pixel(c, l, cor_do_pixel(linhas[l][c])); // Desenha o pixel correspondente à letra.
@@ -1072,127 +873,86 @@ ALLEGRO_BITMAP* criar_sprite(const char* linhas[], int larg, int alt) { // Cria 
     return bmp; // Retorna o sprite criado.
 } // Finaliza a criação de sprites.
 
-ALLEGRO_BITMAP* criar_retangulo(int largura, int altura, ALLEGRO_COLOR cor) { // Cria bitmap retangular de uma única cor.
-    ALLEGRO_BITMAP* bmp = al_create_bitmap(largura, altura); // Reserva o bitmap retangular.
-    if (!bmp) return NULL; // Retorna nulo se a criação falhar.
-    al_set_target_bitmap(bmp);
-    al_clear_to_color(cor);
-    return bmp; // Retorna o bitmap criado.
-} // Finaliza a criação do retângulo.
-
 void desenharBotaoCircuitos() { // Desenha o botão que abre a tela de montagem.
     al_draw_filled_rounded_rectangle(790, 12, 948, 48, 7, 7, al_map_rgb(15, 65, 95)); // Desenha o fundo do botão.
     al_draw_rounded_rectangle(790, 12, 948, 48, 7, 7, al_map_rgb(0, 190, 255), 2); // Desenha a borda do botão.
     al_draw_text(fonte, al_map_rgb(255, 255, 255), 869, 23, ALLEGRO_ALIGN_CENTRE, "CIRCUITOS"); // Centraliza o texto do botão.
 } // Finaliza o desenho do botão.
 
-void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, ALLEGRO_BITMAP* spr_parado, ALLEGRO_BITMAP* spr_pulo, ALLEGRO_BITMAP* spr_ataque[2], ALLEGRO_BITMAP* spr_andar[3], ALLEGRO_BITMAP* spr_efeito, int fase, float x, float y, bool no_chao, bool virado_direita, bool andando, int contador_anim, bool atacando, int tempo_ataque, int seq_andar[4]) {
-    al_draw_scaled_bitmap(fundo, 0, 0, al_get_bitmap_width(fundo), al_get_bitmap_height(fundo), 0, 0, LARGURA_TELA, ALTURA_TELA, 0);
-    desenharPlataformas(fase);
-    desenharParede(fase);
+void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bool no_chao, bool virado_direita, bool andando, int contador_anim, bool atacando, int tempo_ataque, int seq_andar[4], float vel_y, int tempo_pouso) { // Desenha a tela principal e o robô.
+    al_draw_scaled_bitmap(fundo, 0, 0, al_get_bitmap_width(fundo), al_get_bitmap_height(fundo), 0, 0, LARGURA_TELA, ALTURA_TELA, 0); // Desenha o cenário de fundo.
+    desenharPlataformas(fase); // Desenha as plataformas da fase.
+    if (!pergaminhoColetado[fase]) { // Desenha o pergaminho enquanto não foi coletado.
+        float bob = sinf((float)al_get_time() * 3.0f) * 4.0f; // Faz o pergaminho flutuar.
+        float px = PERG_X[fase]; // Posição horizontal.
+        float py = (ALTURA_TELA - ALTURA_CHAO) - PERG_ALT_PX - PERG_ELEVACAO[fase] + bob; // Posição vertical.
+        al_draw_filled_circle(px + PERG_LARG_PX / 2, py + PERG_ALT_PX / 2, 34, al_map_rgba(255, 210, 0, 45)); // Brilho dourado.
+        al_draw_scaled_bitmap(sprPergaminho, 0, 0, PERG_LARG, PERG_ALT, px, py, PERG_LARG_PX, PERG_ALT_PX, 0); // Desenha o pergaminho.
+    } // Finaliza o desenho do pergaminho.
 
-    if (!pergaminhoColetado[fase]) {
-        float bob = sinf((float)al_get_time() * 3.0f) * 4.0f;
-        float px = PERG_X[fase];
-        float py = (ALTURA_TELA - ALTURA_CHAO) - PERG_ALT_PX - PERG_ELEVACAO[fase] + bob;
-        al_draw_filled_circle(px + PERG_LARG_PX / 2, py + PERG_ALT_PX / 2, 34, al_map_rgba(255, 210, 0, 45));
-        al_draw_scaled_bitmap(sprPergaminho, 0, 0, PERG_LARG, PERG_ALT, px, py, PERG_LARG_PX, PERG_ALT_PX, 0);
-    }
-
-    ALLEGRO_BITMAP* spriteAtual = spr_parado;
-    if (atacando) spriteAtual = (tempo_ataque < TEMPO_PREPARO) ? spr_ataque[0] : spr_ataque[1];
-    else if (!no_chao) spriteAtual = spr_pulo;
-    else if (andando) spriteAtual = spr_andar[seq_andar[(contador_anim / VEL_ANIMACAO) % 4]];
-
-    int flags = virado_direita ? 0 : ALLEGRO_FLIP_HORIZONTAL;
-    al_draw_scaled_bitmap(spriteAtual, 0, 0, ROBO_LARG, ROBO_ALT, x, y, LARG_PX, ALT_PX, flags);
-
-    if (atacando && tempo_ataque >= TEMPO_PREPARO) {
-        float fxX = virado_direita ? x + LARG_PX : x - FX_LARG * ESCALA;
-        float fxY = y + 4 * ESCALA;
-        al_draw_scaled_bitmap(spr_efeito, 0, 0, FX_LARG, FX_ALT,
-            fxX, fxY, FX_LARG * ESCALA, FX_ALT * ESCALA, flags);
-    }
-
-    desenharProjeteis();
-
-    int totalPergaminhos = (int)pergaminhoColetado[0] + (int)pergaminhoColetado[1] + (int)pergaminhoColetado[2];
-    char hud[64];
-    snprintf(hud, sizeof(hud), "PERGAMINHOS: %d/3", totalPergaminhos);
-    al_draw_text(fonte, al_map_rgb(255, 220, 90), 10, 10, 0, hud);
-
-    char hudVida[64];
-    snprintf(hudVida, sizeof(hudVida), "VIDA: %d/%d", vidaAtual, vidaMaxima);
-    al_draw_text(fonte, al_map_rgb(255, 255, 255), 10, 26, 0, hudVida);
-    al_draw_filled_rectangle(112, 28, 242, 39, al_map_rgb(55, 55, 60));
-    float larguraBarra = vidaMaxima > 0 ? 130.0f * (float)vidaAtual / (float)vidaMaxima : 0.0f;
-    if (larguraBarra < 0) larguraBarra = 0;
-    al_draw_filled_rectangle(112, 28, 112 + larguraBarra, 39, al_map_rgb(70, 210, 115));
-
-    char hudAtaque[80];
-    snprintf(hudAtaque, sizeof(hudAtaque), "ATAQUE: DANO %d | ALCANCE %.0f PX", danoAtaque, alcanceAtaque);
-    al_draw_text(fonte, al_map_rgb(220, 225, 235), 10, 43, 0, hudAtaque);
-
-    if (fase == 0 && !pergaminhoColetado[fase]) {
-        al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 70, ALLEGRO_ALIGN_CENTRE,
-            "Pule pelas plataformas e alcance o pergaminho!");
-    }
-    else if (fase > 0 && !paredeAberta[fase]) {
-        al_draw_text(fonte, al_map_rgb(255, 235, 150), 1180, 70, ALLEGRO_ALIGN_CENTRE,
-            "Aperte X para destruir a barreira!");
-    }
-
-    if (pergaminhoAviso >= 0 && al_get_time() < tempoAvisoPergaminho) {
-        char linha[80];
-        snprintf(linha, sizeof(linha), "Circuito %s liberado na mesa!", nomeCircuito(pergaminhoAviso));
-        al_draw_filled_rounded_rectangle(230, 95, 730, 160, 10, 10, al_map_rgb(20, 30, 45));
-        al_draw_rounded_rectangle(230, 95, 730, 160, 10, 10, al_map_rgb(255, 205, 70), 3);
-        al_draw_text(fonte, al_map_rgb(255, 220, 90), 480, 112, ALLEGRO_ALIGN_CENTRE, "PERGAMINHO ENCONTRADO!");
-        al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 132, ALLEGRO_ALIGN_CENTRE, linha);
-    }
-
-    desenharBotaoCircuitos();
-    desenharDialogo();
-}
+    int idx = ROBO_PARADO; // Escolhe o índice do sprite dentro do array (começa parado).
+    if (atacando) idx = (tempo_ataque < TEMPO_PREPARO) ? ROBO_ATAQUE_1 : ROBO_ATAQUE_2; // Escolhe o frame do ataque.
+    else if (!no_chao) idx = (vel_y < VEL_PULO_SUBINDO) ? ROBO_PULO_1 : (vel_y < VEL_PULO_APICE) ? ROBO_PULO_2 : ROBO_PULO_3; // Escolhe o sprite do pulo conforme a velocidade vertical.
+    else if (tempo_pouso > 0 && !andando) idx = ROBO_PULO_4; // Mostra a aterrissagem por alguns frames.
+    else if (andando) idx = seq_andar[(contador_anim / VEL_ANIMACAO) % 4]; // Escolhe o frame da caminhada (seq_andar guarda índices do array).
+    desenharRobo(sprRobo[idx], ALTURA_ROBO[idx], x, y, virado_direita); // Desenha o robô na posição atual.
+    if (atacando && tempo_ataque >= TEMPO_PREPARO) { // Desenha o efeito do golpe na fase de impacto.
+        int flags = virado_direita ? 0 : ALLEGRO_FLIP_HORIZONTAL; // Define se o efeito deve ser espelhado.
+        ALLEGRO_BITMAP* efeito = sprRobo[ROBO_EFEITO]; // Obtém o sprite do efeito (pode não existir).
+        if (efeito) { // Usa a imagem do efeito quando ela existe.
+            float fh = ALT_PX * 0.5f; // Altura do efeito.
+            float fw = fh * al_get_bitmap_width(efeito) / al_get_bitmap_height(efeito); // Largura proporcional.
+            float fx_x = virado_direita ? x + LARG_PX : x - fw; // Posição horizontal do efeito.
+            al_draw_scaled_bitmap(efeito, 0, 0, al_get_bitmap_width(efeito), al_get_bitmap_height(efeito), fx_x, y + ALT_PX * 0.25f, fw, fh, flags); // Desenha o efeito.
+        }
+        else { // Sem imagem: desenha um arco amarelo por código.
+            float cx = x + LARG_PX / 2.0f, cy = y + ALT_PX / 2.0f; // Centro do robô.
+            float ini = virado_direita ? -0.9f : 3.14159265f - 0.9f; // Ângulo inicial conforme a direção.
+            al_draw_arc(cx, cy, LARG_PX / 2.0f + 22, ini, 1.8f, al_map_rgb(255, 210, 0), 6); // Arco amarelo.
+            al_draw_arc(cx, cy, LARG_PX / 2.0f + 22, ini, 1.8f, al_map_rgb(255, 255, 255), 2); // Brilho branco.
+        }
+    } // Finaliza o efeito do ataque.
+    int totalPergaminhos = pergaminhoColetado[0] + pergaminhoColetado[1] + pergaminhoColetado[2]; // Conta os pergaminhos.
+    char hud[40]; // Texto do contador.
+    snprintf(hud, sizeof(hud), "PERGAMINHOS: %d/3", totalPergaminhos); // Formata o contador.
+    al_draw_text(fonte, al_map_rgb(255, 220, 90), 10, 10, 0, hud); // Mostra o contador no canto.
+    if (pergaminhoAviso >= 0 && al_get_time() < tempoAvisoPergaminho) { // Mostra o aviso de coleta.
+        char linha[80]; // Texto do aviso.
+        snprintf(linha, sizeof(linha), "Circuito %s liberado na mesa!", nomeCircuito(pergaminhoAviso)); // Monta a frase.
+        al_draw_filled_rounded_rectangle(230, 60, 730, 125, 10, 10, al_map_rgb(20, 30, 45)); // Fundo do aviso.
+        al_draw_rounded_rectangle(230, 60, 730, 125, 10, 10, al_map_rgb(255, 205, 70), 3); // Borda dourada.
+        al_draw_text(fonte, al_map_rgb(255, 220, 90), 480, 78, ALLEGRO_ALIGN_CENTRE, "PERGAMINHO ENCONTRADO!"); // Título.
+        al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 98, ALLEGRO_ALIGN_CENTRE, linha); // Detalhe.
+    } // Finaliza o aviso.
+    desenharBotaoCircuitos(); // Exibe o botão para abrir a montagem.
+    desenharDialogo(); // Exibe o diálogo do robô quando existir.
+} // Finaliza o desenho da tela principal.
 
 int main() { // Inicia o jogo completo com uma única janela Allegro.
-    if (!al_init()) { printf("Erro ao iniciar o Allegro\n"); return -1; }
-    if (!al_init_image_addon()) { printf("Erro ao iniciar imagens\n"); return -1; }
-    if (!al_init_primitives_addon()) { printf("Erro ao iniciar primitivas\n"); return -1; }
-    al_init_font_addon();
-    if (!al_install_keyboard()) { printf("Erro ao instalar teclado\n"); return -1; }
-    if (!al_install_mouse()) { printf("Erro ao instalar mouse\n"); return -1; }
-    janela = al_create_display(LARGURA_TELA, ALTURA_TELA);
+    if (!al_init()) { printf("Erro ao iniciar o Allegro\n"); return -1; } // Inicializa o Allegro e trata falha.
+    if (!al_init_image_addon()) { printf("Erro ao iniciar imagens\n"); return -1; } // Inicializa o complemento de imagens.
+    if (!al_init_primitives_addon()) { printf("Erro ao iniciar primitivas\n"); return -1; } // Inicializa desenhos geométricos.
+    al_init_font_addon(); // Inicializa o sistema de fontes.
+    if (!al_install_keyboard()) { printf("Erro ao instalar teclado\n"); return -1; } // Instala o teclado.
+    if (!al_install_mouse()) { printf("Erro ao instalar mouse\n"); return -1; } // Instala o mouse.
+    janela = al_create_display(LARGURA_TELA, ALTURA_TELA); // Cria a única janela compartilhada pelas telas.
     if (!janela) { printf("Erro ao criar janela\n"); return -1; } // Verifica a criação da janela.
-    al_set_new_bitmap_flags(ALLEGRO_NO_PRESERVE_TEXTURE); // Evita cópia de backup dos bitmaps na RAM.
-    filaEventos = al_create_event_queue();
-    temporizador = al_create_timer(1.0 / FPS);
-    fonte = al_create_builtin_font();
-    if (!filaEventos || !temporizador || !fonte) {
-        printf("Erro ao criar os recursos principais do jogo\n");
-        if (fonte) al_destroy_font(fonte);
-        if (temporizador) al_destroy_timer(temporizador);
-        if (filaEventos) al_destroy_event_queue(filaEventos);
-        al_destroy_display(janela);
-        return -1;
-    }
-    al_register_event_source(filaEventos, al_get_display_event_source(janela));
-    al_register_event_source(filaEventos, al_get_timer_event_source(temporizador));
-    al_register_event_source(filaEventos, al_get_keyboard_event_source());
-    al_register_event_source(filaEventos, al_get_mouse_event_source());
-    ALLEGRO_BITMAP* fundo = carregarReduzida("pixil-frame-0.jpeg", 0, 0, 0, 0, LARGURA_TELA, ALTURA_TELA); // Carrega o cenário já reduzido ao tamanho da tela.
+    filaEventos = al_create_event_queue(); // Cria a fila única de eventos.
+    temporizador = al_create_timer(1.0 / FPS); // Cria o temporizador de 60 FPS.
+    fonte = al_create_builtin_font(); // Cria a fonte padrão usada nas interfaces.
+    al_register_event_source(filaEventos, al_get_display_event_source(janela)); // Registra eventos da janela.
+    al_register_event_source(filaEventos, al_get_timer_event_source(temporizador)); // Registra eventos do temporizador.
+    al_register_event_source(filaEventos, al_get_keyboard_event_source()); // Registra eventos do teclado.
+    al_register_event_source(filaEventos, al_get_mouse_event_source()); // Registra eventos do mouse.
+    ALLEGRO_BITMAP* fundo = carregarImagem("pixil-frame-0.jpeg"); // Carrega o cenário principal.
     if (!fundo) return -1; // Interrompe se o cenário não for encontrado.
-    if (!carregarImagens()) { limparImagens(); al_destroy_bitmap(fundo); return -1; }
-    ALLEGRO_BITMAP* spr_parado = criar_sprite(FRAME_PARADO, ROBO_LARG, ROBO_ALT); // Cria o sprite parado do robô.
-    ALLEGRO_BITMAP* spr_pulo = criar_sprite(FRAME_PULO, ROBO_LARG, ROBO_ALT); // Cria o sprite de pulo.
-    ALLEGRO_BITMAP* spr_ataque[2] = { criar_sprite(FRAME_ATAQUE_1, ROBO_LARG, ROBO_ALT), criar_sprite(FRAME_ATAQUE_2, ROBO_LARG, ROBO_ALT) }; // Cria os dois sprites de ataque.
-    ALLEGRO_BITMAP* spr_andar[3] = { criar_sprite(FRAME_ANDAR_A, ROBO_LARG, ROBO_ALT), criar_sprite(FRAME_ANDAR_B, ROBO_LARG, ROBO_ALT), criar_sprite(FRAME_ANDAR_C, ROBO_LARG, ROBO_ALT) }; // Cria os três frames de caminhada.
-    ALLEGRO_BITMAP* spr_efeito = criar_sprite(FRAME_EFEITO, FX_LARG, FX_ALT); // Cria o efeito visual do ataque.
+    if (!carregarImagens()) { limparImagens(); al_destroy_bitmap(fundo); return -1; } // Carrega as imagens da tela de circuitos.
+    if (!carregarSpritesRobo()) { limparSpritesRobo(); limparImagens(); al_destroy_bitmap(fundo); return -1; } // Carrega os sprites do robô a partir dos arquivos PNG.
     sprPergaminho = criar_sprite(FRAME_PERGAMINHO, PERG_LARG, PERG_ALT); // Cria o sprite do pergaminho.
-    al_set_target_backbuffer(janela);
-    if (!spr_parado || !spr_pulo || !spr_ataque[0] || !spr_ataque[1] || !spr_andar[0] || !spr_andar[1] || !spr_andar[2] || !spr_efeito || !sprPergaminho) { printf("Erro ao criar sprites\n"); return -1; } // Verifica se os sprites foram criados.
+    al_set_target_backbuffer(janela); // Restaura o desenho para a janela principal.
+    if (!sprPergaminho) { printf("Erro ao criar sprite do pergaminho\n"); return -1; } // Verifica se o sprite foi criado.
     configurarCircuitos(); // Cadastra as posições corretas dos três circuitos.
-    int seq_andar[4] = { 0, 1, 2, 1 }; // Define a sequência de animação da caminhada.
+    int seq_andar[4] = { ROBO_ANDAR_A, ROBO_PARADO, ROBO_ANDAR_B, ROBO_PARADO }; // Sequência da caminhada (índices do array sprRobo).
     int fase = 0; // Inicia na primeira fase.
     float x = 50; // Define a posição horizontal inicial do robô.
     float y_chao = ALTURA_TELA - ALTURA_CHAO; // Calcula a altura do chão.
@@ -1204,9 +964,10 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     int contador_anim = 0; // Inicializa o contador de animação.
     bool atacando = false; // Inicializa o estado de ataque.
     int tempo_ataque = 0; // Inicializa o contador do ataque.
-    bool rodando = true;
-    bool redesenhar = true;
-    al_start_timer(temporizador);
+    int tempo_pouso = 0; // Inicializa o contador da aterrissagem.
+    bool rodando = true; // Controla a execução do jogo inteiro.
+    bool redesenhar = true; // Solicita o primeiro desenho da tela.
+    al_start_timer(temporizador); // Inicia a atualização do jogo.
     while (rodando) { // Mantém o jogo principal em execução.
         ALLEGRO_EVENT evento; // Reserva a variável do evento recebido.
         al_wait_for_event(filaEventos, &evento); // Aguarda eventos sem criar outra fila.
@@ -1219,7 +980,7 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
             }
             else { // Controles normais do jogo.
                 if ((tecla == ALLEGRO_KEY_SPACE || tecla == ALLEGRO_KEY_UP) && no_chao && !atacando) { vel_y = FORCA_PULO; no_chao = false; } // Executa o pulo quando permitido.
-                if (tecla == ALLEGRO_KEY_X && !atacando) { atacando = true; tempo_ataque = 0; } // Inicia o ataque básico, fortalecido pelas melhorias.
+                if (tecla == ALLEGRO_KEY_X && !atacando) { atacando = true; tempo_ataque = 0; } // Inicia o ataque (golpe).
             } // Finaliza os controles.
         } // Finaliza o tratamento do teclado.
         else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && evento.mouse.button == 1) { // Trata cliques do botão esquerdo.
@@ -1228,15 +989,14 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
             if (telaAtual == TELA_JOGO && dialogoAtivo) avancarDialogo(); // Clique avança o diálogo.
             else if (telaAtual == TELA_JOGO && mx >= 790 && mx <= 948 && my >= 12 && my <= 48) { telaAtual = TELA_CIRCUITOS; arrastando = false; portaArrastada = -1; } // Abre a tela de circuitos pelo botão principal.
             else if (telaAtual == TELA_CIRCUITOS) { // Trata os cliques da tela de montagem.
-                if (mx >= 790 && mx <= 948 && my >= 12 && my <= 42) { telaAtual = TELA_JOGO; inventarioAberto = false; arrastando = false; portaArrastada = -1; } // Volta ao jogo principal sem perder o progresso.
-                else if (inventarioAberto || (mx >= 640 && mx <= 780 && my >= 12 && my <= 42)) tratarCliqueSobreposicao(mx, my); // Trata o inventário de melhorias.
+                if (mx >= 790 && mx <= 948 && my >= 12 && my <= 42) { telaAtual = TELA_JOGO; arrastando = false; portaArrastada = -1; } // Volta ao jogo principal sem perder o progresso.
                 else if (mx < 230) selecionarMapa(mx, my); // Seleciona um dos três circuitos.
                 else selecionarPorta(mx, my); // Seleciona uma porta para arrastar.
             } // Finaliza o tratamento de cliques na tela de circuitos.
             redesenhar = true; // Solicita atualização visual após o clique.
         } // Finaliza o evento de clique.
         else if (evento.type == ALLEGRO_EVENT_MOUSE_AXES && telaAtual == TELA_CIRCUITOS) { mouseX = evento.mouse.x; mouseY = evento.mouse.y; redesenhar = true; } // Atualiza a posição do mouse na montagem.
-        else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP && evento.mouse.button == 1 && telaAtual == TELA_CIRCUITOS) { mouseX = evento.mouse.x; mouseY = evento.mouse.y; if (!inventarioAberto) validarPosicao(); redesenhar = true; } // Valida a porta quando o jogador solta o mouse.
+        else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP && evento.mouse.button == 1 && telaAtual == TELA_CIRCUITOS) { mouseX = evento.mouse.x; mouseY = evento.mouse.y; validarPosicao(); redesenhar = true; } // Valida a porta quando o jogador solta o mouse.
         else if (evento.type == ALLEGRO_EVENT_TIMER) { // Atualiza a lógica no ritmo do temporizador.
             if (telaAtual == TELA_JOGO && dialogoAtivo) { andando = false; contador_anim = 0; } // Mantém o robô parado durante o diálogo.
             else if (telaAtual == TELA_JOGO) { // Atualiza a física apenas na tela principal.
@@ -1247,37 +1007,25 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
                     if (al_key_down(&teclado, ALLEGRO_KEY_RIGHT)) { x += VELOCIDADE; virado_direita = true; andando = true; } // Move o robô para a direita.
                     if (al_key_down(&teclado, ALLEGRO_KEY_LEFT)) { x -= VELOCIDADE; virado_direita = false; andando = true; } // Move o robô para a esquerda.
                 } // Finaliza a movimentação horizontal.
-                float xAntesDaParede = x; // Guarda a posição antes da colisão.
-                colidirParede(fase, &x); // Impede de atravessar barreiras fechadas.
-                if (fabsf(x - xAntesDaParede) > 0.01f && al_get_time() >= proximoDanoContato) {
-                    vidaAtual -= 10; // Encostar na barreira causa dano ao robô.
-                    proximoDanoContato = al_get_time() + 0.8;
-                    if (vidaAtual <= 0) {
-                        vidaAtual = vidaMaxima;
-                        fase = 0;
-                        x = 50;
-                        y = y_chao - ALT_PX;
-                        vel_y = 0;
-                        no_chao = true;
-                        limparProjeteis();
-                    }
-                }
                 if (andando) contador_anim++; else contador_anim = 0; // Atualiza ou zera a animação de caminhada.
-                if (atacando) { tempo_ataque++; if (tempo_ataque == TEMPO_PREPARO) dispararAtaque(virado_direita ? x + LARG_PX : x, y + ALT_PX / 2.0f, virado_direita); if (tempo_ataque >= DURACAO_ATAQUE) atacando = false; } // Atualiza o ataque e cria um disparo.
+                if (atacando) { tempo_ataque++; if (tempo_ataque >= DURACAO_ATAQUE) atacando = false; } // Atualiza o tempo do ataque.
                 float pes_antes = y + ALT_PX; // Guarda a posição dos pés antes de cair.
+                bool estava_no_chao = no_chao; // Guarda se estava no chão no frame anterior.
                 no_chao = false; // Assume que o robô está no ar.
                 vel_y += GRAVIDADE; // Aplica a gravidade ao robô.
                 y += vel_y; // Atualiza a posição vertical.
                 if (y + ALT_PX >= y_chao) { y = y_chao - ALT_PX; vel_y = 0; no_chao = true; } // Impede que o robô atravesse o chão.
                 colidirPlataformas(fase, &y, &vel_y, &no_chao, x, pes_antes); // Permite pousar sobre plataformas.
-                if (x < 0) { if (fase > 0) { fase--; x = LARGURA_TELA - LARG_PX; limparProjeteis(); } else x = 0; } // Troca para a fase anterior ou limita a borda esquerda.
-                if (x + LARG_PX > LARGURA_TELA) { if (fase < TOTAL_FASES - 1) { fase++; x = 0; limparProjeteis(); } else x = LARGURA_TELA - LARG_PX; } // Troca para a próxima fase ou limita a borda direita.
+                if (no_chao && !estava_no_chao) tempo_pouso = TEMPO_POUSO; // Acabou de aterrissar: inicia o sprite de aterrissagem.
+                else if (!no_chao) tempo_pouso = 0; // No ar: cancela a aterrissagem.
+                else if (tempo_pouso > 0) tempo_pouso--; // No chão: conta o tempo da aterrissagem.
+                if (x < 0) { if (fase > 0) { fase--; x = LARGURA_TELA - LARG_PX; } else x = 0; } // Troca para a fase anterior ou limita a borda esquerda.
+                if (x + LARG_PX > LARGURA_TELA) { if (fase < TOTAL_FASES - 1) { fase++; x = 0; } else x = LARGURA_TELA - LARG_PX; } // Troca para a próxima fase ou limita a borda direita.
                 if (!pergaminhoColetado[fase]) { // Verifica se o robô tocou o pergaminho.
                     float px = PERG_X[fase]; // Posição horizontal do pergaminho.
                     float py = y_chao - PERG_ALT_PX - PERG_ELEVACAO[fase]; // Posição vertical do pergaminho.
                     if (x < px + PERG_LARG_PX && x + LARG_PX > px && y < py + PERG_ALT_PX && y + ALT_PX > py) coletarPergaminho(fase); // Coleta ao encostar.
                 } // Finaliza a verificação de coleta.
-                atualizarProjeteis(fase); // Move os disparos e trata os impactos.
             } // Finaliza a atualização da tela principal.
             else { // Atualiza temporizadores da tela de circuitos.
                 if (mostrarPopup && al_get_time() >= tempoPopup) mostrarPopup = false; // Fecha mensagens temporárias expiradas.
@@ -1285,22 +1033,17 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
             redesenhar = true; // Solicita redesenho após a atualização.
         } // Finaliza o evento do temporizador.
         if (redesenhar && al_is_event_queue_empty(filaEventos)) { // Desenha quando a fila de eventos está vazia.
-            al_set_target_backbuffer(janela);
-            if (telaAtual == TELA_JOGO) desenharJogoPrincipal(fundo, spr_parado, spr_pulo, spr_ataque, spr_andar, spr_efeito, fase, x, y, no_chao, virado_direita, andando, contador_anim, atacando, tempo_ataque, seq_andar); // Desenha o jogo de plataforma.
-            else { desenharInterface(); desenharMapas(); desenharMontagem(); desenharPainelPortas(); desenharArraste(); desenharPopup(); if (inventarioAberto) desenharInventario(); } // Desenha a tela de circuitos e o inventário de melhorias.
-            al_flip_display();
+            al_set_target_backbuffer(janela); // Garante que o destino seja a janela principal.
+            if (telaAtual == TELA_JOGO) desenharJogoPrincipal(fundo, fase, x, y, no_chao, virado_direita, andando, contador_anim, atacando, tempo_ataque, seq_andar, vel_y, tempo_pouso); // Desenha o jogo de plataforma.
+            else { desenharInterface(); desenharMapas(); desenharMontagem(); desenharPainelPortas(); desenharArraste(); desenharPopup(); } // Desenha a tela de circuitos e suas janelas.
+            al_flip_display(); // Apresenta o quadro desenhado.
             redesenhar = false; // Marca o quadro como atualizado.
         } // Finaliza a atualização visual.
     } // Finaliza o loop principal do jogo.
     limparImagens(); // Libera as imagens da tela de circuitos.
-    al_destroy_bitmap(fundo);
-    al_destroy_bitmap(spr_parado);
-    al_destroy_bitmap(spr_pulo);
-    al_destroy_bitmap(spr_ataque[0]);
-    al_destroy_bitmap(spr_ataque[1]);
-    for (int i = 0; i < 3; i++) al_destroy_bitmap(spr_andar[i]);
-    al_destroy_bitmap(spr_efeito);
-    al_destroy_bitmap(sprPergaminho);
+    limparSpritesRobo(); // Libera todos os sprites do robô (array).
+    al_destroy_bitmap(fundo); // Libera o cenário do jogo principal.
+    al_destroy_bitmap(sprPergaminho); // Libera o sprite do pergaminho.
     al_destroy_font(fonte); // Libera a fonte da interface.
     al_destroy_timer(temporizador); // Libera o temporizador compartilhado.
     al_destroy_event_queue(filaEventos); // Libera a fila compartilhada de eventos.
