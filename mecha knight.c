@@ -9,8 +9,8 @@
 
 //Definindo a janela e menu no começo do jogo
 
-#define LARGURA_TELA 960                            // Define a largura da janela.
-#define ALTURA_TELA 600                                // Define a altura da janela.
+#define LARGURA_TELA 960                                // Define a largura da janela.
+#define ALTURA_TELA 600                                 // Define a altura da janela.
 
 #define MENU_BTN_X1 0.35f                               // Borda esquerda da área do start (com folga).
 #define MENU_BTN_X2 0.63f                               // Borda direita da área do start (com folga).
@@ -104,6 +104,46 @@ ALLEGRO_BITMAP* carregarImagem(const char* nome) {      // Procura a imagem nas 
 
 // Carregamento das imagens da tela de circuitos
 
+// Declaração antecipada: a NOT precisa ser recortada para remover a margem transparente.
+ALLEGRO_BITMAP* recortarTransparencia(ALLEGRO_BITMAP* origem);
+
+ALLEGRO_BITMAP* redimensionarBitmap(ALLEGRO_BITMAP* origem, int largura, int altura) { // Cria uma cópia menor da imagem.
+    if (!origem) return NULL;                              // Mantém a proteção contra imagem inexistente.
+
+    ALLEGRO_BITMAP* reduzida = al_create_bitmap(largura, altura); // Reserva a textura no tamanho usado pelo jogo.
+    if (!reduzida) return origem;                          // Mantém a original se não houver memória para a cópia.
+
+    ALLEGRO_BITMAP* alvoAnterior = al_get_target_bitmap(); // Guarda o destino atual do desenho.
+    al_set_target_bitmap(reduzida);                        // Passa a desenhar na textura menor.
+    al_clear_to_color(al_map_rgba(0, 0, 0, 0));             // Limpa a textura para preservar transparências.
+    al_draw_scaled_bitmap(                                 // Reduz a imagem de forma proporcional à área usada.
+        origem,                                             // Imagem original.
+        0, 0,                                               // Início da imagem original.
+        al_get_bitmap_width(origem),                        // Largura original.
+        al_get_bitmap_height(origem),                       // Altura original.
+        0, 0,                                               // Posição na cópia.
+        largura, altura,                                    // Novo tamanho.
+        0                                                   // Mantém a orientação.
+    );
+    al_set_target_bitmap(alvoAnterior);                     // Restaura o destino anterior.
+    al_destroy_bitmap(origem);                              // Libera a textura grande.
+    return reduzida;                                        // Retorna somente a versão menor.
+}
+
+ALLEGRO_BITMAP* limitarTextura(ALLEGRO_BITMAP* origem, int maiorLado) { // Limita sprites muito grandes sem deformá-los.
+    if (!origem) return NULL;                                // Mantém a proteção contra imagem inexistente.
+
+    int largura = al_get_bitmap_width(origem);               // Lê a largura atual.
+    int altura = al_get_bitmap_height(origem);               // Lê a altura atual.
+    int maior = largura > altura ? largura : altura;        // Descobre o maior lado.
+    if (maior <= maiorLado) return origem;                   // Evita criar cópia se já estiver pequena.
+
+    float escala = (float)maiorLado / (float)maior;          // Calcula a redução proporcional.
+    int novaLargura = (int)(largura * escala + 0.5f);        // Calcula a nova largura.
+    int novaAltura = (int)(altura * escala + 0.5f);          // Calcula a nova altura.
+    return redimensionarBitmap(origem, novaLargura, novaAltura); // Substitui a textura grande pela menor.
+}
+
 bool carregarImagens() {                                // Carrega todas as imagens necessárias.
 
     mapasApagados[SUBTRATOR] = carregarImagem("subtrador_apagado.png"); // Carrega o subtrator apagado.
@@ -114,10 +154,16 @@ bool carregarImagens() {                                // Carrega todas as imag
     mapasCompletos[MULTIPLICADOR] = carregarImagem("multiplicador_completo.png"); // Carrega o multiplicador completo.
     mapasCompletos[DIVISOR] = carregarImagem("divisor_completo.png"); // Carrega o divisor completo.
 
+    for (int i = 0; i < 3; i++) {                         // Percorre os seis mapas carregados.
+        if (mapasApagados[i]) mapasApagados[i] = redimensionarBitmap(mapasApagados[i], MAPA_LARGURA, MAPA_ALTURA); // Reduz o mapa apagado.
+        if (mapasCompletos[i]) mapasCompletos[i] = redimensionarBitmap(mapasCompletos[i], MAPA_LARGURA, MAPA_ALTURA); // Reduz o mapa completo.
+    }
+
     portas[AND] = carregarImagem("porta_and.png");       // Carrega a imagem da porta AND.
     portas[OR] = carregarImagem("porta_or.png");         // Carrega a imagem da porta OR.
     portas[XOR] = carregarImagem("porta_xor.png");       // Carrega a imagem da porta XOR.
     portas[NOT] = carregarImagem("porta_not.png");       // Carrega a imagem da porta NOT.
+    if (portas[NOT]) portas[NOT] = recortarTransparencia(portas[NOT]); // Remove a margem transparente da NOT.
 
     for (int i = 0; i < 3; i++) {                       // Percorre os circuitos.
         if (!mapasApagados[i] || !mapasCompletos[i]) {   // Verifica se alguma imagem de circuito falhou.
@@ -322,6 +368,24 @@ void desenharPorta(int tipo, float x, float y, float largura, float altura) { //
     int sy[4] = { 320, 185, 148, 1161 };                  // Define o início vertical do recorte de cada imagem.
     int sw[4] = { 420, 115, 96, 324 };                    // Define a largura do recorte de cada imagem.
     int sh[4] = { 380, 140, 112, 459 };                   // Define a altura do recorte de cada imagem.
+
+    // A imagem da NOT é um arquivo isolado, e não uma spritesheet como as demais.
+    // Por isso, usar o recorte fixo acima pode selecionar uma área vazia e fazer
+    // a porta desaparecer do painel.
+    if (tipo == NOT) {
+        al_draw_scaled_bitmap(                              // Desenha a imagem inteira da NOT.
+            portas[NOT],                                    // Seleciona a imagem da porta NOT.
+            0, 0,                                           // Começa no canto superior esquerdo.
+            al_get_bitmap_width(portas[NOT]),               // Usa a largura total da imagem.
+            al_get_bitmap_height(portas[NOT]),              // Usa a altura total da imagem.
+            x - largura / 2,                                // Centraliza a porta horizontalmente.
+            y - altura / 2,                                 // Centraliza a porta verticalmente.
+            largura,                                         // Define a largura final da porta.
+            altura,                                          // Define a altura final da porta.
+            0                                                // Mantém a orientação original.
+        );                                                   // Finaliza o desenho da NOT.
+        return;                                              // Evita aplicar o recorte da spritesheet.
+    }
 
     al_draw_scaled_bitmap(                              // Desenha a imagem recortada e redimensionada.
         portas[tipo],                                   // Seleciona a imagem da porta.
@@ -575,6 +639,10 @@ void selecionarPorta(float x, float y) {                // Verifica se o jogador
 
 //-------------------------------------------------------------------
 
+// Declaração antecipada da transição final. A implementação fica depois
+// das variáveis globais do boss e das telas.
+void abrirCreditosAoFinalizar();
+
 // Validação da posição
 
 void validarPosicao() {                                 // Verifica se a porta foi colocada corretamente.
@@ -636,6 +704,12 @@ void validarPosicao() {                                 // Verifica se a porta f
                 vidasJogador++;                          // Ganha o coração novo já cheio.
                 mostrarMensagem("CIRCUITO COMPLETO! +1 CORACAO"); // Avisa a recompensa.
             }                                           // Finaliza a recompensa.
+
+            // O terceiro circuito é o encerramento. A função verifica se o boss
+            // já morreu antes de trocar para a tela de créditos.
+            if (mapaSelecionado == DIVISOR && circuitoCompleto(DIVISOR)) {
+                abrirCreditosAoFinalizar();
+            }
         }                                               // Finaliza a verificação.
 
     }
@@ -670,8 +744,9 @@ void limparImagens() {                                  // Libera a memória das
 
 // Estado geral das telas do jogo
 
-typedef enum { TELA_MENU, TELA_JOGO, TELA_CIRCUITOS } EstadoTela; // Define as telas controladas pela mesma janela.
+typedef enum { TELA_MENU, TELA_JOGO, TELA_CIRCUITOS, TELA_CREDITOS } EstadoTela; // Define as telas controladas pela mesma janela.
 EstadoTela telaAtual = TELA_MENU; // Inicia o jogo na tela de menu
+double tempoInicioCreditos = 0;                         // Controla a duração da tela final de créditos.
 
 //-------------------------------------------------------------------
 
@@ -724,8 +799,8 @@ const char* ARQUIVOS_ROBO[ROBO_TOTAL] = {               // Nome do arquivo de ca
     "pulo_2.png",                                       // Pulo 2 (opcional).
     "pulo_3.png",                                       // Pulo 3 (opcional).
     "pulo_4.png",                                       // Aterrissagem (opcional).
-    "robo_ataque_1.png",                                // Ataque 1 (opcional: sem o arquivo usa o robô parado).
-    "ataque.png",                                       // Ataque 2: o golpe (opcional: sem o arquivo usa o robô parado).
+    "ataque.png",                                       // Ataque 1: preparação diferente enviada no anexo.
+    "robo_ataque_1.png",                                // Ataque 2: golpe principal enviado no anexo.
     "robo_efeito.png"                                   // Efeito do golpe (opcional: sem o arquivo desenha um arco amarelo).
 };                                                      // Finaliza a lista de arquivos.
 
@@ -789,6 +864,7 @@ bool carregarSpritesRobo() {                            // Carrega todos os spri
         sprRobo[i] = carregarImagem(ARQUIVOS_ROBO[i]);  // Carrega o arquivo correspondente.
         if (sprRobo[i]) {                               // Se carregou...
             sprRobo[i] = recortarTransparencia(sprRobo[i]); // ...remove a margem transparente.
+            sprRobo[i] = limitarTextura(sprRobo[i], 512); // Limita a textura para não manter sprites gigantes na memória.
         }
         else if (i < ROBO_OBRIGATORIOS) {               // Falhou em um sprite obrigatório.
             printf("Erro ao carregar %s\n", ARQUIVOS_ROBO[i]); // Informa qual arquivo falhou.
@@ -907,6 +983,7 @@ void carregarSpritesInimigos() {                        // Carrega os sprites do
         for (int f = 0; f < 2; f++) {                   // Percorre os frames.
             ALLEGRO_BITMAP* b = carregarImagem(ARQUIVOS_INIMIGO[t][f]); // Carrega o arquivo.
             if (b) b = recortarTransparencia(b);        // Remove a margem transparente.
+            if (b) b = limitarTextura(b, 512);           // Mantém apenas a resolução necessária para o inimigo.
             else inimigosDisponiveis = false;           // Faltou um arquivo.
             sprInimigo[t][f] = b;                       // Guarda o sprite.
         }                                               // Finaliza os frames.
@@ -945,9 +1022,7 @@ void configurarInimigos() {                             // Posiciona os inimigos
     adicionarInimigo(0, INIMIGO_RASTEJADOR, 560, 470, 700); // Fase 1: um rastejador embaixo da escada.
     adicionarInimigo(1, INIMIGO_RASTEJADOR, 300, 200, 420); // Fase 2: rastejador no começo.
     adicionarInimigo(1, INIMIGO_SENTINELA, 680, 580, 820);  // Fase 2: sentinela perto do pergaminho.
-    adicionarInimigo(2, INIMIGO_SENTINELA, 300, 200, 440);  // Fase 3: primeiro sentinela.
-    adicionarInimigo(2, INIMIGO_RASTEJADOR, 540, 470, 620); // Fase 3: rastejador no meio.
-    adicionarInimigo(2, INIMIGO_SENTINELA, 720, 640, 860);  // Fase 3: sentinela perto do pergaminho.
+    // Fase 3: sem inimigos comuns - o BOSS e o desafio!
 }                                                       // Finaliza a configuração.
 
 void reiniciarInimigos() {                              // Revive todos os inimigos.
@@ -1050,6 +1125,442 @@ void desenharInimigos(int fase) {                       // Desenha os inimigos d
 
 //-------------------------------------------------------------------
 
+// Boss da Fase 3
+
+#define BOSS_VIDA_MAX 18                                // Vida total do boss: batalha mais curta e acessível.
+#define BOSS_LARGURA 120                                // Largura visual do boss na tela.
+#define BOSS_ALTURA 140                                 // Altura visual do boss na tela.
+#define BOSS_VELOCIDADE 1.6f                            // Velocidade reduzida para dar mais tempo de reação.
+#define BOSS_TEMPO_INVULNERAVEL 18                      // Menos invulnerabilidade: os golpes do jogador fluem melhor.
+#define BOSS_TEMPO_ATAQUE 260                           // Ataques bem menos frequentes: mais espaço para jogar.
+#define BOSS_TEMPO_PROJETIL 68                          // Projétil curto e fácil de evitar.
+#define BOSS_VEL_PROJETIL 4.2f                          // Projéteis mais lentos e fáceis de esquivar.
+#define MAX_PROJETEIS 5                                 // Evita excesso de projéteis na tela.
+
+typedef enum { BOSS_ESTADO_IDLE, BOSS_ESTADO_ATAQUE, BOSS_ESTADO_DANO, BOSS_ESTADO_MORTO } EstadoBoss;
+
+typedef struct {
+    float x;                                            // Posição horizontal do boss.
+    float y;                                            // Posição vertical do boss.
+    float xInicial;                                     // Posição inicial para reset.
+    int vida;                                           // Vida atual.
+    int vidaMax;                                        // Vida máxima.
+    bool ativo;                                         // Se o boss está vivo.
+    bool direita;                                       // Direção que o boss está olhando.
+    int estado;                                         // Estado atual do boss.
+    int tempoEstado;                                    // Tempo no estado atual.
+    int tempoAtaque;                                    // Contador para próximo ataque.
+    int tempoInvulneravel;                              // Frames de invulnerabilidade.
+    int anim;                                           // Contador de animação.
+} Boss;
+
+typedef struct {
+    float x;                                            // Posição horizontal do projétil.
+    float y;                                            // Posição vertical do projétil.
+    float velX;                                         // Velocidade horizontal.
+    float velY;                                         // Velocidade vertical.
+    bool ativo;                                         // Se o projétil está ativo.
+    int tempoVida;                                      // Frames restantes de vida.
+} Projetil;
+
+ALLEGRO_BITMAP* sprBoss[4];                             // Sprites do boss (idle, ataque, dano, morte).
+bool bossDisponivel = false;                            // Se os sprites do boss foram carregados.
+Boss boss;                                              // Instância do boss.
+Projetil projeteis[MAX_PROJETEIS];                      // Array de projéteis.
+double tempoAvisoBoss = 0;                              // Aviso de aparição do boss.
+bool bossDerrotado = false;                             // Se o boss já foi derrotado.
+bool bossApareceu = false;                              // Se o boss já apareceu na fase.
+double tempoVitoriaBoss = 0;                            // Tempo do aviso de vitória.
+
+void abrirCreditosAoFinalizar() {                         // Abre os créditos somente após a morte do boss.
+    if (!bossDerrotado) return;                           // Impede terminar sem vencer o boss.
+    tempoInicioCreditos = al_get_time();                 // Inicia o relógio dos créditos.
+    telaAtual = TELA_CREDITOS;                            // Troca para a tela final.
+}
+
+const char* ARQUIVOS_BOSS[4] = {                        // Arquivos dos sprites do boss.
+    "boss_idle.png",                                    // Boss parado.
+    "boss_ataque.png",                                  // Boss atacando.
+    "boss_dano.png",                                    // Boss levando dano.
+    "boss_morte.png"                                    // Boss morrendo.
+};
+
+void carregarSpritesBoss() {                            // Carrega os sprites do boss.
+    bossDisponivel = true;                              // Assume sucesso.
+    for (int i = 0; i < 4; i++) {                       // Percorre os sprites.
+        ALLEGRO_BITMAP* b = carregarImagem(ARQUIVOS_BOSS[i]); // Carrega o arquivo.
+        if (b) b = recortarTransparencia(b);            // Remove margem transparente.
+        if (b) b = limitarTextura(b, 512);              // Evita manter sprites enormes do boss.
+        else bossDisponivel = false;                    // Faltou um arquivo.
+        sprBoss[i] = b;                                 // Guarda o sprite.
+    }
+    if (!bossDisponivel) printf("Aviso: sprites do boss nao encontrados; usando boss por codigo.\n");
+}
+
+void limparSpritesBoss() {                              // Libera os sprites do boss.
+    for (int i = 0; i < 4; i++) {                       // Percorre os sprites.
+        if (sprBoss[i]) al_destroy_bitmap(sprBoss[i]);  // Libera o sprite.
+        sprBoss[i] = NULL;                              // Evita ponteiro inválido.
+    }
+}
+
+void inicializarBoss() {                                // Configura o boss para a batalha.
+    boss.x = LARGURA_TELA - 200;                        // Posição inicial à direita.
+    boss.y = CHAO_Y - BOSS_ALTURA;                      // No chão.
+    boss.xInicial = boss.x;                             // Guarda a posição inicial.
+    boss.vida = BOSS_VIDA_MAX;                          // Vida cheia.
+    boss.vidaMax = BOSS_VIDA_MAX;                       // Vida máxima.
+    boss.ativo = true;                                  // Ativo.
+    boss.direita = false;                               // Olhando para esquerda.
+    boss.estado = BOSS_ESTADO_IDLE;                     // Estado inicial.
+    boss.tempoEstado = 0;                               // Zera o tempo de estado.
+    boss.tempoAtaque = BOSS_TEMPO_ATAQUE;               // Primeiro ataque após um tempo.
+    boss.tempoInvulneravel = 0;                         // Sem invulnerabilidade.
+    boss.anim = 0;                                      // Zera animação.
+
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Limpa os projéteis.
+        projeteis[i].ativo = false;
+    }
+
+    bossDerrotado = false;                              // Boss não derrotado.
+    bossApareceu = false;                               // Boss ainda não apareceu.
+}
+
+void reiniciarBoss() {                                  // Reinicia o boss após morte do jogador.
+    if (!boss.ativo || bossDerrotado) return;           // Ignora se já morreu.
+    boss.x = boss.xInicial;                             // Volta à posição inicial.
+    boss.vida = boss.vidaMax;                           // Restaura vida.
+    boss.estado = BOSS_ESTADO_IDLE;                     // Estado inicial.
+    boss.tempoAtaque = BOSS_TEMPO_ATAQUE;               // Reseta ataque.
+    boss.tempoInvulneravel = 0;                         // Sem invulnerabilidade.
+
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Desativa projéteis.
+        projeteis[i].ativo = false;
+    }
+}
+
+void dispararProjetil(float x, float y, float velX, float velY) { // Cria um novo projétil.
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Procura slot livre.
+        if (!projeteis[i].ativo) {                      // Encontrou.
+            projeteis[i].x = x;
+            projeteis[i].y = y;
+            projeteis[i].velX = velX;
+            projeteis[i].velY = velY;
+            projeteis[i].ativo = true;
+            projeteis[i].tempoVida = BOSS_TEMPO_PROJETIL;
+            return;
+        }
+    }
+}
+
+void atualizarBoss(float jogadorX, float jogadorY) {    // Atualiza a lógica do boss.
+    if (!boss.ativo || bossDerrotado) return;           // Ignora se morto.
+    if (!bossApareceu) return;                          // Não faz nada antes de aparecer.
+
+    boss.anim++;                                        // Avança animação.
+
+    if (boss.tempoInvulneravel > 0) {                   // Conta invulnerabilidade.
+        boss.tempoInvulneravel--;
+    }
+
+    switch (boss.estado) {                              // Comportamento por estado.
+    case BOSS_ESTADO_IDLE: {                            // Parado/patrulhando.
+        boss.direita = jogadorX > boss.x;               // Olha para o jogador.
+
+        float distX = boss.x - jogadorX;                // Distância horizontal.
+        float vel = BOSS_VELOCIDADE;                    // Velocidade base.
+
+        if (fabsf(distX) > 150) {                       // Longe: persegue.
+            boss.x += (distX > 0) ? -vel : vel;         // Move em direção ao jogador.
+        }
+        else if (fabsf(distX) < 80) {                 // Muito perto: recua.
+            boss.x += (distX > 0) ? vel : -vel;         // Move para longe.
+        }
+
+        if (boss.x < 100) boss.x = 100;                 // Limite esquerdo.
+        if (boss.x > LARGURA_TELA - 100) boss.x = LARGURA_TELA - 100; // Limite direito.
+
+        boss.tempoAtaque--;                             // Conta para próximo ataque.
+        if (boss.tempoAtaque <= 0) {                    // Hora de atacar.
+            boss.estado = BOSS_ESTADO_ATAQUE;           // Muda para ataque.
+            boss.tempoEstado = 0;                       // Zera o contador.
+        }
+        break;
+    }
+
+    case BOSS_ESTADO_ATAQUE: {                          // Atacando.
+        boss.tempoEstado++;                             // Avança o ataque.
+
+        if (boss.tempoEstado == 1) {                    // Primeiro frame do ataque.
+            // Um disparo direcionado deixa o ataque legível e ainda cria uma janela de esquiva.
+            float baseX = boss.x + (boss.direita ? 40 : -40); // Posição de origem.
+            float baseY = boss.y + BOSS_ALTURA * 0.42f;        // Altura de origem.
+            float dx = jogadorX - baseX;                       // Distância até o jogador.
+            float dy = jogadorY - baseY;                       // Diferença vertical.
+            float distancia = sqrtf(dx * dx + dy * dy);        // Comprimento do vetor.
+            if (distancia < 1.0f) distancia = 1.0f;             // Evita divisão por zero.
+            dispararProjetil(baseX, baseY,
+                (dx / distancia) * BOSS_VEL_PROJETIL,
+                (dy / distancia) * BOSS_VEL_PROJETIL);
+        }
+
+        if (boss.tempoEstado > 34) {                    // Fim do ataque.
+            boss.estado = BOSS_ESTADO_IDLE;             // Volta a idle.
+            boss.tempoAtaque = BOSS_TEMPO_ATAQUE;       // Mantém o intervalo confortável.
+        }
+        break;
+    }
+
+    case BOSS_ESTADO_DANO: {                            // Levando dano.
+        boss.tempoEstado++;                             // Avança.
+        if (boss.tempoEstado > 15) {                    // Fim do dano.
+            boss.estado = BOSS_ESTADO_IDLE;             // Volta a idle.
+        }
+        break;
+    }
+
+    case BOSS_ESTADO_MORTO: {                           // Morto.
+        boss.tempoEstado++;                             // Avança animação de morte.
+        if (boss.tempoEstado > 120) {                   // Fim da animação.
+            boss.ativo = false;                         // Desativa.
+            bossDerrotado = true;                       // Marca como derrotado.
+            tempoVitoriaBoss = al_get_time() + 5.0;     // Mostra vitória.
+        }
+        break;
+    }
+    }
+}
+
+void atualizarProjeteis() {                             // Atualiza os projéteis.
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Percorre os projéteis.
+        if (!projeteis[i].ativo) continue;              // Ignora inativos.
+
+        projeteis[i].x += projeteis[i].velX;            // Move horizontal.
+        projeteis[i].y += projeteis[i].velY;            // Move vertical.
+        projeteis[i].velY += 0.1f;                      // Leve gravidade.
+        projeteis[i].tempoVida--;                       // Conta vida.
+
+        if (projeteis[i].tempoVida <= 0 ||             // Vida acabou.
+            projeteis[i].x < -20 || projeteis[i].x > LARGURA_TELA + 20 || // Saiu da tela.
+            projeteis[i].y > ALTURA_TELA + 20) {
+            projeteis[i].ativo = false;                 // Desativa.
+        }
+    }
+}
+
+bool projetilTocandoJogador(float jogadorX, float jogadorY) { // Verifica contato com projétil.
+    float jx1 = jogadorX + 12, jx2 = jogadorX + LARG_PX - 12;
+    float jy1 = jogadorY + 8, jy2 = jogadorY + ALT_PX;
+
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Percorre projéteis.
+        if (!projeteis[i].ativo) continue;              // Ignora inativos.
+
+        float px = projeteis[i].x;
+        float py = projeteis[i].y;
+        float raio = 10;                                // Raio do projétil.
+
+        if (jx2 > px - raio && jx1 < px + raio &&      // Colisão.
+            jy2 > py - raio && jy1 < py + raio) {
+            projeteis[i].ativo = false;                 // Destrói o projétil.
+            return true;                                // Houve dano.
+        }
+    }
+    return false;
+}
+
+void golpearBoss(float x, float y, bool direita, int idAtaque) { // Aplica golpe do robô no boss.
+    if (!boss.ativo || bossDerrotado || !bossApareceu) return; // Ignora se morto.
+    if (boss.tempoInvulneravel > 0) return;             // Ignora se invulnerável.
+
+    float ax1, ax2;                                     // Limites do golpe.
+    if (direita) { ax1 = x + LARG_PX - 10; ax2 = x + LARG_PX + ALCANCE_GOLPE; }
+    else { ax1 = x - ALCANCE_GOLPE; ax2 = x + 10; }
+    float ay1 = y + 10, ay2 = y + ALT_PX;
+
+    float bx1 = boss.x - BOSS_LARGURA / 2;              // Caixa do boss.
+    float bx2 = boss.x + BOSS_LARGURA / 2;
+    float by1 = boss.y;
+    float by2 = boss.y + BOSS_ALTURA;
+
+    if (ax2 > bx1 && ax1 < bx2 && ay2 > by1 && ay1 < by2) { // Acertou o boss.
+        boss.vida--;                                    // Tira uma vida.
+        boss.tempoInvulneravel = BOSS_TEMPO_INVULNERAVEL; // Fica invulnerável.
+        boss.estado = BOSS_ESTADO_DANO;                 // Muda para dano.
+        boss.tempoEstado = 0;                           // Zera o contador.
+
+        // Empurrão dependendo da direção
+        float dir = (x < boss.x) ? 1 : -1;
+        boss.x += dir * 20;                             // Empurra o boss.
+
+        if (boss.vida <= 0) {                           // Boss morreu.
+            boss.estado = BOSS_ESTADO_MORTO;            // Inicia morte.
+            boss.tempoEstado = 0;                       // Zera o contador.
+        }
+    }
+}
+
+void desenharBoss() {                                   // Desenha o boss.
+    if (!boss.ativo && boss.estado != BOSS_ESTADO_MORTO) return; // Não desenha se inativo.
+    if (!bossApareceu) return;                          // Não desenha antes de aparecer.
+
+    ALLEGRO_BITMAP* spr = NULL;                         // Sprite a usar.
+    // Usa o desenho vetorial abaixo para manter o visual elegante e consistente;
+    // os sprites antigos continuam carregados como compatibilidade com o projeto.
+
+    if (boss.estado == BOSS_ESTADO_MORTO) {             // Morrendo.
+        spr = sprBoss[3];                               // Sprite de morte.
+    }
+    else if (boss.estado == BOSS_ESTADO_DANO) {       // Levando dano.
+        spr = sprBoss[2];                               // Sprite de dano.
+    }
+    else if (boss.estado == BOSS_ESTADO_ATAQUE) {     // Atacando.
+        spr = sprBoss[1];                               // Sprite de ataque.
+    }
+    else {                                            // Idle.
+        spr = sprBoss[0];                               // Sprite idle.
+    }
+
+    if (spr) {                                             // Usa os sprites pixel art do boss quando disponíveis.
+        float sw = (float)al_get_bitmap_width(spr);
+        float sh = (float)al_get_bitmap_height(spr);
+        float largura = BOSS_LARGURA;
+        float altura = BOSS_ALTURA;
+
+        ALLEGRO_COLOR cor = al_map_rgb(255, 255, 255);
+        if (boss.tempoInvulneravel > 0 && (boss.tempoInvulneravel / 4) % 2 == 0) {
+            cor = al_map_rgb(255, 100, 100);            // Pisca vermelho quando invulnerável.
+        }
+
+        if (boss.estado == BOSS_ESTADO_MORTO) {
+            float alpha = 1.0f - (boss.tempoEstado / 120.0f); // Fade out.
+            cor = al_map_rgba_f(1, 1, 1, alpha);
+        }
+
+        al_draw_tinted_scaled_bitmap(spr, cor, 0, 0, sw, sh,
+            boss.x - largura / 2, boss.y,
+            largura, altura, boss.direita ? ALLEGRO_FLIP_HORIZONTAL : 0);
+    }
+    else {
+        // Silhueta autoral: um cavaleiro-inseto teatral, fino e sombrio.
+        ALLEGRO_COLOR capa = (boss.estado == BOSS_ESTADO_DANO) ?
+            al_map_rgb(105, 42, 78) : al_map_rgb(25, 22, 48);
+        ALLEGRO_COLOR capaLuz = boss.estado == BOSS_ESTADO_ATAQUE ?
+            al_map_rgb(210, 150, 72) : al_map_rgb(117, 87, 143);
+        ALLEGRO_COLOR osso = al_map_rgb(232, 220, 190);
+        ALLEGRO_COLOR sombra = al_map_rgba(5, 5, 18, 175);
+        ALLEGRO_COLOR brilho = al_map_rgb(113, 235, 224);
+        float cx = boss.x;
+        float topo = boss.y;
+        float base = boss.y + BOSS_ALTURA;
+        float balanco = sinf(boss.anim * 0.055f) * 3.0f;
+        float tremor = boss.estado == BOSS_ESTADO_DANO ? 2.0f * sinf(boss.anim * 0.8f) : 0.0f;
+        cx += tremor;
+
+        // Sombra e cauda da capa, com pontas assimétricas.
+        al_draw_filled_ellipse(cx, base + 5, 58, 10, sombra);
+        al_draw_filled_triangle(cx - 28, topo + 42, cx - 67, base - 6,
+            cx - 18, base - 22, capa);
+        al_draw_filled_triangle(cx + 28, topo + 42, cx + 67, base - 6,
+            cx + 18, base - 22, capa);
+        al_draw_filled_triangle(cx - 30, topo + 55, cx - 45, base + 4,
+            cx - 3, base - 18, capa);
+        al_draw_filled_triangle(cx + 30, topo + 55, cx + 45, base + 4,
+            cx + 3, base - 18, capa);
+        al_draw_line(cx - 54, base - 8, cx - 18, base - 27, capaLuz, 2);
+        al_draw_line(cx + 54, base - 8, cx + 18, base - 27, capaLuz, 2);
+
+        // Pescoço fino e máscara clara, com formato de mariposa.
+        al_draw_filled_rounded_rectangle(cx - 16, topo + 60, cx + 16, base - 30,
+            10, 10, al_map_rgb(42, 37, 64));
+        al_draw_filled_ellipse(cx, topo + 42 + balanco, 34, 38, osso);
+        al_draw_ellipse(cx, topo + 42 + balanco, 34, 38, al_map_rgb(122, 105, 132), 2);
+        al_draw_filled_triangle(cx - 22, topo + 28, cx - 47, topo + 2,
+            cx - 13, topo + 14, osso);
+        al_draw_filled_triangle(cx + 22, topo + 28, cx + 47, topo + 2,
+            cx + 13, topo + 14, osso);
+        al_draw_filled_triangle(cx, topo + 4, cx - 9, topo - 22,
+            cx + 9, topo + 4, osso);
+
+        // Olhos estreitos e núcleo de seda no peito.
+        float olhoY = topo + 42 + balanco;
+        float olhar = boss.direita ? 3.0f : -3.0f;
+        al_draw_filled_ellipse(cx - 13, olhoY, 8, 4, al_map_rgb(35, 25, 55));
+        al_draw_filled_ellipse(cx + 13, olhoY, 8, 4, al_map_rgb(35, 25, 55));
+        al_draw_filled_circle(cx - 13 + olhar, olhoY, 2.5f, brilho);
+        al_draw_filled_circle(cx + 13 + olhar, olhoY, 2.5f, brilho);
+        al_draw_filled_circle(cx, topo + 91, boss.estado == BOSS_ESTADO_ATAQUE ? 12 : 8,
+            al_map_rgba(90, 235, 220, 100));
+        al_draw_filled_circle(cx, topo + 91, 4, brilho);
+        al_draw_line(cx - 16, topo + 113, cx + 16, topo + 113, capaLuz, 2);
+    }
+
+    // Telegráfico visual: o anel avisa quando o boss está prestes a disparar.
+    if (boss.estado == BOSS_ESTADO_ATAQUE) {
+        float progressoAtaque = boss.tempoEstado / 34.0f;
+        float raio = 38.0f + progressoAtaque * 28.0f;
+        al_draw_arc(boss.x, boss.y + BOSS_ALTURA * 0.42f, raio, 0.0f, ALLEGRO_PI * 2.0f,
+            al_map_rgba(255, 220, 90, 170), 3.0f);
+        al_draw_text(fonte, al_map_rgb(255, 230, 120), boss.x,
+            boss.y - 30, ALLEGRO_ALIGN_CENTRE, "CARREGANDO");
+    }
+
+    // Barra de vida do boss (sempre visível quando apareceu)
+    if (bossApareceu && boss.ativo) {
+        float barraX = 200;
+        float barraY = 50;
+        float barraLarg = 560;
+        float barraAlt = 25;
+        float porcentagem = (float)boss.vida / boss.vidaMax;
+
+        // Moldura com brilho para destacar a arena do boss.
+        al_draw_filled_rounded_rectangle(barraX - 5, barraY - 5,
+            barraX + barraLarg + 5, barraY + barraAlt + 5, 8, 8, al_map_rgba(70, 220, 255, 45));
+        // Fundo
+        al_draw_filled_rounded_rectangle(barraX - 2, barraY - 2,
+            barraX + barraLarg + 2, barraY + barraAlt + 2, 5, 5, al_map_rgb(20, 20, 30));
+
+        // Barra vazia
+        al_draw_filled_rounded_rectangle(barraX, barraY,
+            barraX + barraLarg, barraY + barraAlt, 4, 4, al_map_rgb(60, 60, 80));
+
+        // Barra cheia
+        ALLEGRO_COLOR corBarra = (porcentagem > 0.5f) ? al_map_rgb(50, 255, 100) :
+            (porcentagem > 0.25f) ? al_map_rgb(255, 200, 50) :
+            al_map_rgb(255, 50, 50);
+        if (porcentagem > 0) {
+            al_draw_filled_rounded_rectangle(barraX, barraY,
+                barraX + barraLarg * porcentagem, barraY + barraAlt, 4, 4, corBarra);
+        }
+
+        // Borda
+        al_draw_rounded_rectangle(barraX, barraY,
+            barraX + barraLarg, barraY + barraAlt, 4, 4, al_map_rgb(255, 200, 0), 2);
+
+        // Texto
+        char textoVida[30];
+        snprintf(textoVida, sizeof(textoVida), "GUARDIAO DO NUCLEO: %d / %d", boss.vida, boss.vidaMax);
+        al_draw_text(fonte, al_map_rgb(255, 255, 255), barraX + barraLarg / 2, barraY + 5,
+            ALLEGRO_ALIGN_CENTRE, textoVida);
+    }
+}
+
+void desenharProjeteis() {                              // Desenha os projéteis.
+    for (int i = 0; i < MAX_PROJETEIS; i++) {           // Percorre os projéteis.
+        if (!projeteis[i].ativo) continue;              // Ignora inativos.
+
+        // Projétil com rastro visual para facilitar a leitura e a esquiva.
+        float rastroX = projeteis[i].x - projeteis[i].velX * 2.5f;
+        float rastroY = projeteis[i].y - projeteis[i].velY * 2.5f;
+        al_draw_line(rastroX, rastroY, projeteis[i].x, projeteis[i].y,
+            al_map_rgba(255, 100, 50, 120), 5);
+        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 14, al_map_rgba(255, 100, 50, 80));
+        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 8, al_map_rgb(255, 150, 50));
+        al_draw_filled_circle(projeteis[i].x, projeteis[i].y, 4, al_map_rgb(255, 255, 200));
+    }
+}
+
+//-------------------------------------------------------------------
+
 // Diálogo do robô
 
 void desenharDialogo() {                                // Desenha a caixa de diálogo do robô.
@@ -1111,6 +1622,13 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
     al_draw_scaled_bitmap(fundo, 0, 0, al_get_bitmap_width(fundo), al_get_bitmap_height(fundo), 0, 0, LARGURA_TELA, ALTURA_TELA, 0); // Desenha o cenário de fundo.
     desenharPlataformas(fase); // Desenha as plataformas da fase.
     desenharInimigos(fase); // Desenha os inimigos da fase.
+
+    // Desenha o boss e projéteis na fase 3
+    if (fase == 2) {
+        desenharBoss();
+        desenharProjeteis();
+    }
+
     if (!pergaminhoColetado[fase]) { // Desenha o pergaminho enquanto não foi coletado.
         float bob = sinf((float)al_get_time() * 3.0f) * 4.0f; // Faz o pergaminho flutuar.
         float px = PERG_X[fase]; // Posição horizontal.
@@ -1147,11 +1665,31 @@ void desenharJogoPrincipal(ALLEGRO_BITMAP* fundo, int fase, float x, float y, bo
     al_draw_text(fonte, al_map_rgb(255, 220, 90), 10, 10, 0, hud); // Mostra o contador no canto.
     al_draw_text(fonte, al_map_rgb(255, 255, 255), 10, 24, 0, "VIDA:"); // Rótulo da vida.
     for (int i = 0; i < vidasMax; i++) desenharCoracao(64 + i * 20, 26, 5.0f, i < vidasJogador ? al_map_rgb(235, 50, 50) : al_map_rgb(70, 70, 80)); // Um coração por vida (cheio ou vazio).
+
     if (al_get_time() < tempoAvisoMorte) { // Avisa que o robô foi derrotado.
         al_draw_filled_rounded_rectangle(250, 150, 710, 200, 10, 10, al_map_rgb(20, 30, 45)); // Fundo do aviso.
         al_draw_rounded_rectangle(250, 150, 710, 200, 10, 10, al_map_rgb(235, 50, 50), 3); // Borda vermelha.
         al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 170, ALLEGRO_ALIGN_CENTRE, "VOCE FOI DERROTADO! TENTE DE NOVO"); // Texto do aviso.
     } // Finaliza o aviso de derrota.
+
+    // Aviso de aparição do boss
+    if (fase == 2 && bossApareceu && boss.ativo && !bossDerrotado) {
+        if (al_get_time() < tempoAvisoBoss) {
+            al_draw_filled_rounded_rectangle(250, 150, 710, 210, 10, 10, al_map_rgb(40, 10, 10)); // Fundo.
+            al_draw_rounded_rectangle(250, 150, 710, 210, 10, 10, al_map_rgb(255, 50, 50), 3); // Borda vermelha.
+            al_draw_text(fonte, al_map_rgb(255, 100, 100), 480, 165, ALLEGRO_ALIGN_CENTRE, "!! BOSS APARECEU !!"); // Texto.
+            al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 185, ALLEGRO_ALIGN_CENTRE, "Prepare-se para a batalha final!"); // Subtítulo.
+        }
+    }
+
+    // Aviso de vitória sobre o boss
+    if (fase == 2 && bossDerrotado && al_get_time() < tempoVitoriaBoss) {
+        al_draw_filled_rounded_rectangle(200, 150, 760, 210, 10, 10, al_map_rgb(10, 40, 10)); // Fundo.
+        al_draw_rounded_rectangle(200, 150, 760, 210, 10, 10, al_map_rgb(50, 255, 100), 3); // Borda verde.
+        al_draw_text(fonte, al_map_rgb(50, 255, 100), 480, 165, ALLEGRO_ALIGN_CENTRE, "!! BOSS DERROTADO !!"); // Texto.
+        al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 185, ALLEGRO_ALIGN_CENTRE, "O caminho para o pergaminho esta livre!"); // Subtítulo.
+    }
+
     if (pergaminhoAviso >= 0 && al_get_time() < tempoAvisoPergaminho) { // Mostra o aviso de coleta.
         char linha[80]; // Texto do aviso.
         snprintf(linha, sizeof(linha), "Circuito %s liberado na mesa!", nomeCircuito(pergaminhoAviso)); // Monta a frase.
@@ -1184,6 +1722,79 @@ bool cliqueNoStart(float mx, float my) {                // Verifica se o clique 
 
 //-------------------------------------------------------------------
 
+// Tela final de créditos
+
+void desenharCreditos() {                                // Desenha a tela final do jogo.
+    float pulso = 0.5f + 0.5f * sinf((float)al_get_time() * 2.0f);
+    al_clear_to_color(al_map_rgb(9, 8, 20));
+
+    // Fundo com linhas discretas, lembrando uma sala antiga iluminada por seda.
+    for (int i = 0; i < 9; i++) {
+        float x = 80.0f + i * 105.0f;
+        al_draw_line(x, 0, x + 80, ALTURA_TELA, al_map_rgba(70, 55, 105, 35), 1);
+    }
+    al_draw_filled_circle(480, 130, 100 + pulso * 8, al_map_rgba(80, 220, 205, 24));
+    al_draw_arc(480, 130, 76 + pulso * 5, 0, ALLEGRO_PI * 2,
+        al_map_rgba(130, 240, 220, 150), 2);
+
+    al_draw_text(fonte, al_map_rgb(245, 225, 180), 480, 45,
+        ALLEGRO_ALIGN_CENTRE, "FIM DA JORNADA");
+    al_draw_text(fonte, al_map_rgb(120, 235, 220), 480, 75,
+        ALLEGRO_ALIGN_CENTRE, "CREDITOS");
+    al_draw_line(260, 105, 700, 105, al_map_rgb(120, 235, 220), 2);
+
+    al_draw_text(fonte, al_map_rgb(180, 170, 205), 480, 155,
+        ALLEGRO_ALIGN_CENTRE, "DIRECAO VISUAL");
+    al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 177,
+        ALLEGRO_ALIGN_CENTRE, "Ana");
+
+    al_draw_text(fonte, al_map_rgb(180, 170, 205), 480, 220,
+        ALLEGRO_ALIGN_CENTRE, "PROGRAMACAO");
+    al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 242,
+        ALLEGRO_ALIGN_CENTRE, "Vinícius");
+
+    al_draw_text(fonte, al_map_rgb(180, 170, 205), 480, 285,
+        ALLEGRO_ALIGN_CENTRE, "GAME DESIGN E PRODUCAO");
+    al_draw_text(fonte, al_map_rgb(255, 255, 255), 480, 307,
+        ALLEGRO_ALIGN_CENTRE, "Marcos");
+
+    al_draw_line(330, 350, 630, 350, al_map_rgb(80, 70, 110), 1);
+    al_draw_text(fonte, al_map_rgb(255, 220, 120), 480, 380,
+        ALLEGRO_ALIGN_CENTRE, "AGRADECIMENTO ESPECIAL");
+    al_draw_text(fonte, al_map_rgb(120, 235, 220), 480, 408,
+        ALLEGRO_ALIGN_CENTRE, "Claude");
+
+    al_draw_text(fonte, al_map_rgb(145, 140, 165), 480, 500,
+        ALLEGRO_ALIGN_CENTRE, "Obrigado por jogar");
+    al_draw_text(fonte, al_map_rgb(110, 105, 130), 480, 550,
+        ALLEGRO_ALIGN_CENTRE, "A tela inicial sera aberta em instantes...");
+}
+
+void resetarJogoDepoisDosCreditos() {                    // Limpa o progresso para um novo começo.
+    for (int i = 0; i < 3; i++) {
+        pergaminhoColetado[i] = false;
+        circuitoRecompensado[i] = false;
+        for (int j = 0; j < quantidadeAlvos[i]; j++) {
+            alvos[i][j].ocupado = false;
+        }
+    }
+    vidasMax = VIDAS_INICIAIS;
+    vidasJogador = VIDAS_INICIAIS;
+    mapaSelecionado = SUBTRATOR;
+    arrastando = false;
+    portaArrastada = -1;
+    dialogoAtivo = false;
+    dialogoFase = -1;
+    dialogoFala = 0;
+    mostrarPopup = false;
+    pergaminhoAviso = -1;
+    bossDerrotado = false;
+    bossApareceu = false;
+    inicializarBoss();
+}
+
+//-------------------------------------------------------------------
+
 // Função principal
 
 int main() { // Inicia o jogo completo com uma única janela Allegro.
@@ -1212,7 +1823,7 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
 
     ALLEGRO_BITMAP* fundo = carregarImagem("pixil-frame-0.jpeg"); // Carrega o cenário principal.
     ALLEGRO_BITMAP* menu = carregarImagem("menu.jpg.jpeg");  // Carrega a imagem do menu.
-    if (!menu) return -1;                               // Interrompe se o menu não for encontrado. 
+    if (!menu) return -1;                               // Interrompe se o menu não for encontrado.
 
 
     if (!fundo) return -1; // Interrompe se o cenário não for encontrado.
@@ -1223,7 +1834,9 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     if (!sprPergaminho) { printf("Erro ao criar sprite do pergaminho\n"); return -1; } // Verifica se o sprite foi criado.
     configurarCircuitos(); // Cadastra as posições corretas dos três circuitos.
     carregarSpritesInimigos(); // Carrega os sprites dos inimigos (opcional).
+    carregarSpritesBoss(); // Carrega os sprites do boss (opcional).
     configurarInimigos(); // Posiciona os inimigos de cada fase.
+    inicializarBoss(); // Inicializa o boss.
     //-------------------------------------------------------------------
 
     // Variáveis de estado do robô e do jogo
@@ -1244,6 +1857,7 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     int id_ataque = 0; // Identifica cada golpe para acertar cada inimigo só uma vez por golpe.
     bool rodando = true; // Controla a execução do jogo inteiro.
     bool redesenhar = true; // Solicita o primeiro desenho da tela.
+    bool retornarAoMenu = false; // Solicita o retorno ao menu após os créditos.
     //-------------------------------------------------------------------
 
     // Loop principal (eventos, atualização e desenho)
@@ -1268,11 +1882,16 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
         else if (evento.type == ALLEGRO_EVENT_KEY_DOWN && telaAtual == TELA_MENU) { // Teclas no menu.
             if (evento.keyboard.keycode == ALLEGRO_KEY_ESCAPE) rodando = false; // ESC fecha o jogo.
         }
+        else if (evento.type == ALLEGRO_EVENT_KEY_DOWN && telaAtual == TELA_CREDITOS) {
+            if (evento.keyboard.keycode == ALLEGRO_KEY_ENTER ||
+                evento.keyboard.keycode == ALLEGRO_KEY_SPACE) retornarAoMenu = true;
+        }
 
         else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && evento.mouse.button == 1) { // Trata cliques do botão esquerdo.
             float mx = evento.mouse.x; // Lê a posição horizontal do clique.
             float my = evento.mouse.y; // Lê a posição vertical do clique.
             if (telaAtual == TELA_MENU) { if (cliqueNoStart(mx, my)) telaAtual = TELA_JOGO; } // Clique no start inicia o jogo.
+            else if (telaAtual == TELA_CREDITOS) retornarAoMenu = true; // Clique pula os créditos e volta ao início.
             else if (telaAtual == TELA_JOGO && dialogoAtivo) avancarDialogo(); // Clique avança o diálogo.
             else if (telaAtual == TELA_JOGO && mx >= 790 && mx <= 948 && my >= 12 && my <= 48) { telaAtual = TELA_CIRCUITOS; arrastando = false; portaArrastada = -1; } // Abre a tela de circuitos pelo botão principal.
             else if (telaAtual == TELA_CIRCUITOS) { // Trata os cliques da tela de montagem.
@@ -1286,6 +1905,9 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
         else if (evento.type == ALLEGRO_EVENT_MOUSE_BUTTON_UP && evento.mouse.button == 1 && telaAtual == TELA_CIRCUITOS) { mouseX = evento.mouse.x; mouseY = evento.mouse.y; validarPosicao(); redesenhar = true; } // Valida a porta quando o jogador solta o mouse.
         else if (evento.type == ALLEGRO_EVENT_TIMER) { // Atualiza a lógica no ritmo do temporizador.
             if (telaAtual == TELA_JOGO && dialogoAtivo) { andando = false; contador_anim = 0; } // Mantém o robô parado durante o diálogo.
+            else if (telaAtual == TELA_CREDITOS) {
+                if (al_get_time() - tempoInicioCreditos >= 8.0) retornarAoMenu = true;
+            }
             else if (telaAtual == TELA_JOGO) { // Atualiza a física apenas na tela principal.
                 ALLEGRO_KEYBOARD_STATE teclado; // Reserva o estado atual do teclado.
                 al_get_keyboard_state(&teclado); // Consulta as teclas que continuam pressionadas.
@@ -1306,7 +1928,22 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
                 if (no_chao && !estava_no_chao) tempo_pouso = TEMPO_POUSO; // Acabou de aterrissar: inicia o sprite de aterrissagem.
                 else if (!no_chao) tempo_pouso = 0; // No ar: cancela a aterrissagem.
                 else if (tempo_pouso > 0) tempo_pouso--; // No chão: conta o tempo da aterrissagem.
-                if (atacando && tempo_ataque >= TEMPO_PREPARO) golpearInimigos(fase, x, y, virado_direita, id_ataque); // Aplica o golpe nos inimigos à frente.
+
+                // Atualiza o boss apenas na fase 3
+                if (fase == 2) {
+                    // O boss aparece quando o jogador se aproxima ou após um tempo
+                    if (!bossApareceu && pergaminhoColetado[1]) {
+                        bossApareceu = true;
+                        tempoAvisoBoss = al_get_time() + 3.0;
+                    }
+                    atualizarBoss(x + LARG_PX / 2.0f, y + ALT_PX);
+                    atualizarProjeteis();
+                }
+
+                if (atacando && tempo_ataque >= TEMPO_PREPARO) {
+                    golpearInimigos(fase, x, y, virado_direita, id_ataque); // Aplica o golpe nos inimigos à frente.
+                    if (fase == 2) golpearBoss(x, y, virado_direita, id_ataque); // Aplica o golpe no boss.
+                }
                 atualizarInimigos(fase, x + LARG_PX / 2.0f, y + ALT_PX); // Move os inimigos da fase.
                 if (tempoInvulneravel > 0) tempoInvulneravel--; // Conta o tempo de invulnerabilidade depois de levar dano.
                 int tocado = inimigoTocandoJogador(fase, x, y); // Verifica o contato com algum inimigo.
@@ -1323,15 +1960,68 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
                         tempoInvulneravel = TEMPO_INVULNERAVEL; // Dá um tempo para se recompor.
                         x = 50; y = y_chao - ALT_PX; vel_y = 0; no_chao = true; // Volta ao início da fase.
                         reiniciarInimigos(); // Os inimigos derrotados voltam.
+                        reiniciarBoss(); // O boss também volta.
                         tempoAvisoMorte = al_get_time() + 2.5; // Mostra o aviso de derrota.
                     } // Finaliza o recomeço.
                 } // Finaliza o dano.
+
+                // Verifica dano do boss e projéteis na fase 3
+                if (fase == 2 && bossApareceu && boss.ativo && !bossDerrotado && tempoInvulneravel == 0) {
+                    // Contato com o boss
+                    float bx1 = boss.x - BOSS_LARGURA / 2;
+                    float bx2 = boss.x + BOSS_LARGURA / 2;
+                    float by1 = boss.y;
+                    float by2 = boss.y + BOSS_ALTURA;
+                    float jx1 = x + 12, jx2 = x + LARG_PX - 12;
+                    float jy1 = y + 8, jy2 = y + ALT_PX;
+                    if (jx2 > bx1 && jx1 < bx2 && jy2 > by1 && jy1 < by2) {
+                        vidasJogador--;
+                        tempoInvulneravel = TEMPO_INVULNERAVEL + 8;
+                        float dir = (x < boss.x) ? -1.0f : 1.0f;
+                        x += dir * 50.0f;
+                        if (x < 0) x = 0;
+                        if (x + LARG_PX > LARGURA_TELA) x = LARGURA_TELA - LARG_PX;
+                        vel_y = -8.0f; no_chao = false; atacando = false;
+                        if (vidasJogador <= 0) {
+                            vidasJogador = vidasMax;
+                            tempoInvulneravel = TEMPO_INVULNERAVEL;
+                            x = 50; y = y_chao - ALT_PX; vel_y = 0; no_chao = true;
+                            reiniciarInimigos();
+                            reiniciarBoss();
+                            tempoAvisoMorte = al_get_time() + 2.5;
+                        }
+                    }
+                    // Contato com projéteis
+                    if (projetilTocandoJogador(x, y) && tempoInvulneravel == 0) {
+                        vidasJogador--;
+                        tempoInvulneravel = TEMPO_INVULNERAVEL;
+                        vel_y = -8.0f; no_chao = false;
+                        if (vidasJogador <= 0) {
+                            vidasJogador = vidasMax;
+                            tempoInvulneravel = TEMPO_INVULNERAVEL;
+                            x = 50; y = y_chao - ALT_PX; vel_y = 0; no_chao = true;
+                            reiniciarInimigos();
+                            reiniciarBoss();
+                            tempoAvisoMorte = al_get_time() + 2.5;
+                        }
+                    }
+                }
+
                 if (x < 0) { if (fase > 0) { fase--; x = LARGURA_TELA - LARG_PX; } else x = 0; } // Troca para a fase anterior ou limita a borda esquerda.
                 if (x + LARG_PX > LARGURA_TELA) { if (fase < TOTAL_FASES - 1) { fase++; x = 0; } else x = LARGURA_TELA - LARG_PX; } // Troca para a próxima fase ou limita a borda direita.
+
+                // Inicializa o boss quando entra na fase 3
+                if (fase == 2 && !bossApareceu && pergaminhoColetado[1]) {
+                    bossApareceu = true;
+                    tempoAvisoBoss = al_get_time() + 3.0;
+                }
+
                 if (!pergaminhoColetado[fase]) { // Verifica se o robô tocou o pergaminho.
                     float px = PERG_X[fase]; // Posição horizontal do pergaminho.
                     float py = y_chao - PERG_ALT_PX - PERG_ELEVACAO[fase]; // Posição vertical do pergaminho.
-                    if (x < px + PERG_LARG_PX && x + LARG_PX > px && y < py + PERG_ALT_PX && y + ALT_PX > py) coletarPergaminho(fase); // Coleta ao encostar.
+                    // Na fase 3, o pergaminho só pode ser coletado após derrotar o boss
+                    bool podeColetar = (fase != 2) || bossDerrotado;
+                    if (podeColetar && x < px + PERG_LARG_PX && x + LARG_PX > px && y < py + PERG_ALT_PX && y + ALT_PX > py) coletarPergaminho(fase); // Coleta ao encostar.
                 } // Finaliza a verificação de coleta.
             } // Finaliza a atualização da tela principal.
             else { // Atualiza temporizadores da tela de circuitos.
@@ -1339,10 +2029,29 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
             } // Finaliza a atualização da tela de circuitos.
             redesenhar = true; // Solicita redesenho após a atualização.
         } // Finaliza o evento do temporizador.
+        if (retornarAoMenu) {
+            resetarJogoDepoisDosCreditos();
+            fase = 0;
+            x = 50;
+            y = y_chao - ALT_PX;
+            vel_y = 0;
+            no_chao = true;
+            virado_direita = true;
+            andando = false;
+            contador_anim = 0;
+            atacando = false;
+            tempo_ataque = 0;
+            tempo_pouso = 0;
+            id_ataque = 0;
+            telaAtual = TELA_MENU;
+            retornarAoMenu = false;
+            redesenhar = true;
+        }
         if (redesenhar && al_is_event_queue_empty(filaEventos)) { // Desenha quando a fila de eventos está vazia.
             al_set_target_backbuffer(janela); // Garante que o destino seja a janela principal.
 
             if (telaAtual == TELA_MENU) desenharMenu(menu); // Desenha o menu inicial.
+            else if (telaAtual == TELA_CREDITOS) desenharCreditos(); // Desenha os créditos finais.
             else if (telaAtual == TELA_JOGO) desenharJogoPrincipal(fundo, fase, x, y, no_chao, virado_direita, andando, contador_anim, atacando, tempo_ataque, seq_andar, vel_y, tempo_pouso); // Desenha o jogo de plataforma.
             else { desenharInterface(); desenharMapas(); desenharMontagem(); desenharPainelPortas(); desenharArraste(); desenharPopup(); } // Desenha a tela de circuitos e suas janelas.
             al_flip_display(); // Apresenta o quadro desenhado.
@@ -1356,6 +2065,7 @@ int main() { // Inicia o jogo completo com uma única janela Allegro.
     limparImagens(); // Libera as imagens da tela de circuitos.
     limparSpritesRobo(); // Libera todos os sprites do robô (array).
     limparSpritesInimigos(); // Libera os sprites dos inimigos.
+    limparSpritesBoss(); // Libera os sprites do boss.
     al_destroy_bitmap(menu);                            // Libera a imagem do menu.
     al_destroy_bitmap(fundo); // Libera o cenário do jogo principal.
     al_destroy_bitmap(sprPergaminho); // Libera o sprite do pergaminho.
